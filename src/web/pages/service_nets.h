@@ -38,7 +38,6 @@ String getServiceNetsPageHTML()
 <h1>Net Reminder</h1>
 <p>Get a message a few minutes before a net starts.</p>
 <div id='n-tg' class='info' style='display:none;margin-bottom:15px;'>Telegram is off, so no Telegram messages are sent. Turn it on in <a href='/service-telegram' style='color:var(--link-color)'>Telegram Config</a>.</div>
-<div id='n-pg' class='info' style='display:none;margin-bottom:15px;'></div>
 <div id='n-dm' class='info' style='display:none;margin-bottom:15px;'></div>
 <div id='n-clock' class='info' style='display:none;margin-bottom:15px;'>The clock of the hotspot is not set yet, so no reminders are sent. See the time server in <a href='/system-network' style='color:var(--link-color)'>Network Config</a>.</div>
 <div class='card'>
@@ -50,7 +49,7 @@ String getServiceNetsPageHTML()
 <form id='n-form' onsubmit='nSave();return false;'>
 <div class='metric'><label class='metric-label' for='n-day'>Day:</label><select id='n-day'></select></div>
 <div class='metric'><label class='metric-label' for='n-time'>Time:</label><input id='n-time' type='time' value='20:00'></div>
-<div class='metric'><label class='metric-label' for='n-where'>Talkgroup or reflector:</label><input id='n-where' type='text' maxlength='23' autocomplete='off' autocapitalize='characters' placeholder='e.g. 91'></div>
+<div class='metric'><label class='metric-label' for='n-where'>Talkgroup:</label><input id='n-where' type='text' maxlength='23' autocomplete='off' autocapitalize='characters' placeholder='e.g. 91'></div>
 <div class='metric'><label class='metric-label' for='n-name'>Name:</label><input id='n-name' type='text' maxlength='39' autocomplete='off' placeholder='e.g. Club net (optional)'></div>
 <div class='metric'><label class='metric-label' for='n-before'>Reminder:</label><select id='n-before'></select></div>
 <div style='margin-top:12px'><button class='btn btn-success' type='submit' id='n-ok'>Add</button>
@@ -61,7 +60,7 @@ String getServiceNetsPageHTML()
 <div class='info' style='margin-top:20px'>
 The time is the local time of the hotspot<span id='n-now'></span>. A name or a talkgroup is enough; you can fill in both.<br>
 One reminder for each time the net is on, for example "Sunday net at 20:00 on TG 204, in 10 minutes". <b>Screen:</b> for 10 seconds on the screen of the
-hotspot, also during a call. <b>Telegram:</b> a message at once. <b>Pager:</b> a page to your own number; POCSAG must be on.
+hotspot, also during a call. <b>Telegram:</b> a message at once.
 <b>DMR text:</b> a text message on your own DMR radio, when the radio is quiet. The hotspot must be in DMR mode.<br>
 There are no reminders in the <a href='/system-hotspot#quiet' style='color:var(--link-color)'>quiet hours</a>. The hotspot does not link the talkgroup for you.
 </div>
@@ -113,9 +112,6 @@ function nButton(text, title, cls, click) {
 function nShow(d) {
   function uses(way) { return d.items.some(function(e) { return e.w & way; }); }
   el('n-tg').style.display = !d.telegram && uses(2) ? '' : 'none';
-  el('n-pg').style.display = d.pager && uses(4) ? '' : 'none';
-  el('n-pg').innerHTML = (d.pager == 1 ? 'POCSAG is off, so no pages are sent. Turn it on in ' : 'There is no pager number yet, so no pages are sent. Fill it in on ') +
-    '<a href="/mode-pocsag" style="color:var(--link-color)">POCSAG Mode</a>.';
   el('n-dm').style.display = d.dmr && uses(8) ? '' : 'none';
   el('n-dm').innerHTML = (d.dmr == 1 ? 'The hotspot is not in DMR mode now, so no DMR texts are sent.' :
     'Fill in your callsign and DMR ID in <a href="/system-hotspot" style="color:var(--link-color)">Hotspot Config</a> first, or no DMR texts are sent.');
@@ -132,7 +128,7 @@ function nShow(d) {
     h.textContent = [nDays[e.day] + ' ' + e.time, e.name ? e.where : '', nIn(e.in), e.before ? 'reminder ' + e.before + ' min before' : 'reminder at the start'].filter(Boolean).join(', ');
     l.appendChild(h); r.appendChild(l);
     var ways = document.createElement('div'); ways.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px 14px;margin-right:12px';
-    [[1, 'Screen'], [2, 'Telegram'], [4, 'Pager'], [8, 'DMR text']].forEach(function(k) {
+    [[1, 'Screen'], [2, 'Telegram'], [8, 'DMR text']].forEach(function(k) {
       var c = document.createElement('label'); c.style.cssText = 'white-space:nowrap;cursor:pointer';
       var i = document.createElement('input'); i.type = 'checkbox'; i.checked = !!(e.w & k[0]); i.style.cssText = 'width:auto;margin-right:5px';
       i.onchange = function() { nPost('/api/nets-set', 'id=' + e.id + '&ways=' + (i.checked ? e.w | k[0] : e.w & ~k[0])); };

@@ -390,8 +390,8 @@ const int MMDVM_TX_LEVEL = 128;   // TX level (0-255)
 #define ARDUINO_OTA_PORT 3232        // Default ArduinoOTA port
 
 // OTA Update URLs
-#define OTA_VERSION_URL "https://raw.githubusercontent.com/javastraat/esp32_mmdvm_hotspot/refs/heads/main/version.txt"
-#define OTA_VERSION_BETA_URL "https://raw.githubusercontent.com/javastraat/esp32_mmdvm_hotspot/refs/heads/main/version_beta.txt"
+#define OTA_VERSION_URL "https://raw.githubusercontent.com/wendells01/esp32_mmdvm_hotspot/refs/heads/feature/brandmeister-tft/bm-ota/version.txt"
+#define OTA_VERSION_BETA_URL "https://raw.githubusercontent.com/wendells01/esp32_mmdvm_hotspot/refs/heads/feature/brandmeister-tft/bm-ota/version_beta.txt"
 #define OTA_UPDATE_URL "https://raw.githubusercontent.com/javastraat/esp32_mmdvm_hotspot/refs/heads/main/firmware/update.bin"
 #define OTA_UPDATE_BETA_URL "https://raw.githubusercontent.com/javastraat/esp32_mmdvm_hotspot/refs/heads/main/firmware/update_beta.bin"
 
@@ -418,8 +418,8 @@ const int MMDVM_TX_LEVEL = 128;   // TX level (0-255)
   #define OTA_BOARD_UPDATE_URL      "https://raw.githubusercontent.com/javastraat/esp32_mmdvm_hotspot/refs/heads/main/firmware/update_tft.bin"
   #define OTA_BOARD_UPDATE_BETA_URL "https://raw.githubusercontent.com/javastraat/esp32_mmdvm_hotspot/refs/heads/main/firmware/update_tft_beta.bin"
 #elif defined(BOARD_TFT_COMMERCIAL)
-  #define OTA_BOARD_UPDATE_URL      "https://raw.githubusercontent.com/javastraat/esp32_mmdvm_hotspot/refs/heads/main/firmware/update_tft_commercial.bin"
-  #define OTA_BOARD_UPDATE_BETA_URL "https://raw.githubusercontent.com/javastraat/esp32_mmdvm_hotspot/refs/heads/main/firmware/update_tft_commercial_beta.bin"
+  #define OTA_BOARD_UPDATE_URL      "https://raw.githubusercontent.com/wendells01/esp32_mmdvm_hotspot/refs/heads/feature/brandmeister-tft/bm-ota/firmware/update_tft_commercial.bin"
+  #define OTA_BOARD_UPDATE_BETA_URL "https://raw.githubusercontent.com/wendells01/esp32_mmdvm_hotspot/refs/heads/feature/brandmeister-tft/bm-ota/firmware/update_tft_commercial_beta.bin"
 #elif defined(BOARD_S3_OLED) && defined(BOARD_S3_OLED_8MB_OPI)
   #define OTA_BOARD_UPDATE_URL      "https://raw.githubusercontent.com/javastraat/esp32_mmdvm_hotspot/refs/heads/main/firmware/update_s3_oled_8mb_opi.bin"
   #define OTA_BOARD_UPDATE_BETA_URL "https://raw.githubusercontent.com/javastraat/esp32_mmdvm_hotspot/refs/heads/main/firmware/update_s3_oled_8mb_opi_beta.bin"

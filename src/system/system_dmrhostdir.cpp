@@ -12,6 +12,7 @@
  * system_dmrhostdir.cpp - DMR master list (see system_dmrhostdir.h). Download, cache and fallback work
  * the same way as the FCS room list (system_fcsdir.cpp, from fernandofatech's Community Edition fork).
  */
+#include "src/mmdvm/bm_policy.h"
 #include "src/system/system_dmrhostdir.h"
 #include "src/system/dmrhost_logic.h"
 #include "src/system/system_logger.h"
@@ -120,6 +121,14 @@ static void freeData(DmrHostDirData *d) {
 }
 
 static DmrHostDirData *finish(DmrHostEntry *e, int count, uint32_t epoch, bool sort) {
+  int kept = 0;
+  for (int i = 0; i < count; ++i)
+    if (e[i].group == 0 && e[i].port == 62031 && bmHostAllowed(e[i].host)) {
+      if (kept != i) e[kept] = e[i];
+      ++kept;
+    }
+  if (!kept) { free(e); return nullptr; }
+  count = kept;
   DmrHostDirData *d = (DmrHostDirData *)psAlloc(sizeof(DmrHostDirData));
   BMServer *view = (BMServer *)psAlloc(count * sizeof(BMServer));
   if (!d || !view) { free(d); free(view); free(e); return nullptr; }
@@ -214,7 +223,7 @@ static DmrHostDirData *download() {
   if (count == 0) { free(e); addLogMessage("[DMR list] The list was empty, using the built-in server list"); return nullptr; }
   time_t now = time(nullptr);
   DmrHostDirData *d = finish(e, count, now > 1700000000 ? (uint32_t)now : 0, true);
-  if (d) addLogMessage("[DMR list] " + String(count) + " DMR masters downloaded");
+  if (d) addLogMessage("[DMR list] " + String(d->count) + " BrandMeister masters loaded");
   return d;
 }
 

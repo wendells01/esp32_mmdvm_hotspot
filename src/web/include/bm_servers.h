@@ -79,22 +79,6 @@ inline constexpr BMServer bmServers[] = {
   {"6551.master.brandmeister.network", "6551 South Africa", "BrandMeister", 62031, nullptr},
   {"7242.master.brandmeister.network", "7242 Brazil", "BrandMeister", 62031, nullptr},
   {"7301.master.brandmeister.network", "7301 Chile", "BrandMeister", 62031, nullptr},
-  {"tgif.network", "TGIF", "TGIF", 62031, nullptr},
-  {"freedmr.network365.com.br", "Brazil", "FreeDMR", 62031, "passw0rd"},
-  {"freedmreu.gb7fr.org.uk", "Europe (UK)", "FreeDMR", 62031, "passw0rd"},
-  {"hotspots.freedmr.it", "Italy", "FreeDMR", 62031, "PASSWORD"},
-  {"norway.freedmr.no", "Norway", "FreeDMR", 62031, "passw0rd"},
-  {"freedmr.dvnz.nz", "New Zealand", "FreeDMR", 62031, "passw0rd"},
-  {"7241.adn.systems", "7241 Brazil", "ADN Systems", 62031, "passw0rd"},
-  {"2131.adn.systems", "2131 Andorra/Spain", "ADN Systems", 62031, "passw0rd"},
-  {"2841.adn.systems", "2841 Bulgaria", "ADN Systems", 62031, "passw0rd"},
-  {"7301.adn.systems", "7301 Chile", "ADN Systems", 62031, "passw0rd"},
-  {"201.62.48.62", "Brazil", "DMR+ (IPSC2)", 55555, "PASSWORD"},
-  {"191.252.103.40", "Brazil 2", "DMR+ (IPSC2)", 55555, "PASSWORD"},
-  {"dmr.freestar.network", "Main", "SystemX (FreeSTAR)", 62031, "passw0rd"},
-  {"europe.freestar.network", "Europe", "SystemX (FreeSTAR)", 62031, "passw0rd"},
-  {"usa.freestar.network", "USA", "SystemX (FreeSTAR)", 62031, "passw0rd"},
-  {"mx.freestar.network", "Mexico", "SystemX (FreeSTAR)", 62031, "passw0rd"},
 };
 inline constexpr int bmServerCount = sizeof(bmServers) / sizeof(bmServers[0]);
 

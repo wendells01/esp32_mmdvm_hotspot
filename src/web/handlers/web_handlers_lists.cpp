@@ -32,7 +32,6 @@
 #include "src/system/system_m17dir.h"
 #include "src/system/system_p25nxdndir.h"
 #include "src/system/system_dstardir.h"
-#include "src/system/player_decoder.h"
 #include "src/system/system_bands.h"
 
 struct ListState { int count; uint32_t epoch; const char *state; int http; };
@@ -59,56 +58,6 @@ static ListState listState(DirList l) {
       s.http = tgDirError() == TGE_HTTP ? tgDirHttpCode() : 0;
       break;
     }
-    case DIRL_XLX: {
-      const XlxDirData *d = xlxDirData();
-      if (d) { s.count = d->count; s.epoch = d->savedEpoch; }
-      s.state = stateName(xlxDirState());
-      s.http = xlxDirHttpCode();
-      break;
-    }
-    case DIRL_YSF: {
-      const YsfDirData *d = ysfDirData();
-      if (d) { s.count = d->count; s.epoch = d->savedEpoch; }
-      s.state = stateName(ysfDirState());
-      s.http = ysfDirHttpCode();
-      break;
-    }
-    case DIRL_FCS: {
-      const FcsDirData *d = fcsDirData();
-      if (d) { s.count = d->count; s.epoch = d->savedEpoch; }
-      s.state = stateName(fcsDirState());
-      break;
-    }
-    case DIRL_M17: {
-      const M17DirData *d = m17DirData();
-      if (d) { s.count = d->count; s.epoch = d->savedEpoch; }
-      s.state = stateName(m17DirState());
-      s.http = m17DirHttpCode();
-      break;
-    }
-    case DIRL_P25:
-    case DIRL_NXDN: {
-      RefDirKind k = l == DIRL_P25 ? RFD_P25 : RFD_NXDN;
-      const RefDirData *d = refDirData(k);
-      if (d) { s.count = d->count; s.epoch = d->savedEpoch; }
-      s.state = stateName(refDirState(k));
-      s.http = refDirHttpCode(k);
-      break;
-    }
-    case DIRL_DSTAR: {
-      const DStarDirData *d = dstarDirData();
-      if (d) { s.count = d->count; s.epoch = d->savedEpoch; }
-      s.state = stateName(dstarDirState());
-      s.http = dstarDirHttpCode();
-      break;
-    }
-    case DIRL_PLAYER: {                          // the web player's voice decoders (Codec 2 + IMBE): one file
-      s.count = playerDecoderReady() ? 1 : 0;
-      s.epoch = playerDecoderSavedEpoch();
-      s.state = stateName(playerDecoderState());
-      s.http = playerDecoderHttpCode();
-      break;
-    }
     case DIRL_BANDS: {                           // band conditions: only while they are switched on
       BandData d;
       s.epoch = bandsFetched();
@@ -126,14 +75,6 @@ static void refresh(DirList l) {
   switch (l) {
     case DIRL_DMRHOST: dmrHostDirRefresh(); break;
     case DIRL_TG:      tgDirRefresh(); break;
-    case DIRL_XLX:     xlxDirRefresh(); break;
-    case DIRL_YSF:     ysfDirRefresh(); break;
-    case DIRL_FCS:     fcsDirRefresh(); break;
-    case DIRL_M17:     m17DirRefresh(); break;
-    case DIRL_P25:     refDirRefresh(RFD_P25); break;
-    case DIRL_NXDN:    refDirRefresh(RFD_NXDN); break;
-    case DIRL_DSTAR:   dstarDirRefresh(); break;
-    case DIRL_PLAYER:  playerDecoderRefresh(); break;
     case DIRL_BANDS:   bandsRefresh(); break;
     default: break;
   }
@@ -144,10 +85,11 @@ static void sendStatus() {
              ",\"paused\":" + (dirGateDmrPaused() ? "true" : "false") + ",\"items\":[";
   for (int i = 0; i < DIRL_COUNT; i++) {
     DirList l = (DirList)i;
+    if (l != DIRL_DMRHOST && l != DIRL_TG && l != DIRL_BANDS) continue;
     if (l == DIRL_BANDS && !bandsOn()) continue;   // the last one
     ListState s = listState(l);
     DirGateInfo g = dirGateInfo(l);
-    if (i) j += ',';
+    if (!j.endsWith("[")) j += ',';
     j += "{\"id\":" + String(i) + ",\"name\":\"" + dirListName(l) + "\",\"count\":" + String(s.count) +
          ",\"epoch\":" + String(s.epoch) + ",\"state\":\"" + s.state + "\",\"http\":" + String(s.http) +
          ",\"fails\":" + String(g.fails) + ",\"retry\":" + String(g.retryInMs / 1000) +
@@ -168,7 +110,7 @@ static void handleRefresh() {
     return;
   }
   int n = id.toInt();
-  if (id.isEmpty() || n < 0 || n >= DIRL_COUNT) { server.send(400, "text/plain", "ERROR: unknown list"); return; }
+  if (id.isEmpty() || n < 0 || (n != DIRL_DMRHOST && n != DIRL_TG && n != DIRL_BANDS)) { server.send(400, "text/plain", "ERROR: unknown list"); return; }
   if (n == DIRL_BANDS) {
     bool ok = bandsRefresh();
     server.send(ok ? 200 : 400, "text/plain", ok ? "Band conditions will be downloaded while the radio is quiet" : "Band conditions: at most once an hour, as the source asks");

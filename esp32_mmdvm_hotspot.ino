@@ -58,6 +58,7 @@
  */
 
 // Configuration
+#include "src/mmdvm/bm_policy.h"
 #include "include/config.h"
 #include <Preferences.h>
 #include <nvs_flash.h>
@@ -123,7 +124,7 @@ bool dapnetEnabled     = DAPNET_ENABLED;
 bool cwidEnabled = CWID_ENABLED;
 uint8_t cwidIntervalMin = CWID_INTERVAL_MIN;
 bool cwidAtBoot = CWID_AT_BOOT;
-uint8_t tftScreenTimeoutMin = 0;   // TFT boards: backlight off after N minutes without activity, 0 = never
+uint8_t tftScreenTimeoutMin = 1;   // TFT boards: backlight off after N minutes without activity, 0 = never
 int encoderAPin = MMDVM_ENC_A_PIN; // rotary encoder, from the board profile (commercial TFT board: A = GPIO 2, B = GPIO 1), -1 = none
 int encoderBPin = MMDVM_ENC_B_PIN;
 bool tftFlip = BOARD.tftFlipDefault; // TFT boards: screen rotated 180° (fresh-NVS default from the board profile; commercial 1.9" board: panel mounted the other way)
@@ -388,23 +389,16 @@ void loadSettings()
   {
     // Load from NVS
     modeDmrEnabled = preferences.getBool("mode_dmr", DEFAULT_MODE_DMR);
-    modeDstarEnabled = preferences.getBool("mode_dstar", DEFAULT_MODE_DSTAR);
-    modeYsfEnabled = preferences.getBool("mode_ysf", DEFAULT_MODE_YSF);
-    modeP25Enabled = preferences.getBool("mode_p25", DEFAULT_MODE_P25);
-    modeNxdnEnabled = preferences.getBool("mode_nxdn", DEFAULT_MODE_NXDN);
-    modeM17Enabled = preferences.getBool("mode_m17", DEFAULT_MODE_M17);
-    modePocsagEnabled = preferences.getBool("mode_pocsag", DEFAULT_MODE_POCSAG);
-    dapnetEnabled     = preferences.getBool("dapnet_en",   DAPNET_ENABLED);
     cwidEnabled     = preferences.getBool("cwid_en",     CWID_ENABLED);
     cwidIntervalMin = preferences.getUChar("cwid_int",   CWID_INTERVAL_MIN);
     cwidAtBoot      = preferences.getBool("cwid_boot",   CWID_AT_BOOT);
-    tftScreenTimeoutMin = preferences.getUChar("tft_timeout", 0);
+    tftScreenTimeoutMin = preferences.getUChar("tft_timeout", 1);
     tftFlip = preferences.getBool("tft_flip", BOARD.tftFlipDefault);
     tftBrightness = min<uint8_t>(preferences.getUChar("tft_bright", 0), 2);
     tftBatterySaver = preferences.getBool("tft_batsave", true);
     tftBigCall = preferences.getBool("tft_bigcall", false);
     tftMenuWheel = preferences.getBool("tft_menuwheel", true);
-    powerMode = preferences.getUChar("pwr_mode", 0);
+    powerMode = preferences.getUChar("pwr_mode", 3);
     encoderAPin = preferences.getInt("enc_a", BOARD.encoderAPin);
     encoderBPin = preferences.getInt("enc_b", BOARD.encoderBPin);
     // Encoder pins are board-bound: "-1 = no knob" only counts for the board it was chosen on.
@@ -417,7 +411,6 @@ void loadSettings()
       encoderBPin = BOARD.encoderBPin;
     }
     pocsagFrequency = preferences.getUInt("pocsag_freq", POCSAG_FREQUENCY);
-    pocsagServerEspNow = preferences.getBool("pocsag_espnow", POCSAG_SERVER_ESPNOW);
     dapnetServer    = getStringNonEmpty("dapnet_server", DAPNET_SERVER);
     dapnetPort      = preferences.getUShort("dapnet_port", DAPNET_PORT);
     dapnetNodeCs    = preferences.getString("dapnet_cs", DAPNET_NODE_CS);
@@ -438,12 +431,18 @@ void loadSettings()
     dmrRfPower = preferences.getUChar("dmr_rf_power", DMR_RF_POWER);
 
     // DMR Server Settings
-    dmrServerEspNow = preferences.getBool("dmr_srv_espnow", DMR_SERVER_ESPNOW);
     dmrServer = getStringNonEmpty("dmr_server", DMR_SERVER);
     dmrServer2 = preferences.getString("dmr_srv2", DMR_SERVER2);
-    dmrPort = preferences.getUShort("dmr_port", DMR_PORT);
+    dmrPort = DMR_PORT;
+    if (!bmHostAllowed(dmrServer.c_str())) {
+      dmrServer = DMR_SERVER;
+      dmrServer2 = "";
+    }
+    if (!bmHostAllowed(dmrServer2.c_str())) dmrServer2 = "";
     dmrLocalPort = preferences.getUShort("dmr_lport", DMR_LOCAL_PORT);
-    dmrPassword = getStringNonEmpty("dmr_pass", DMR_PASSWORD);
+    dmrPassword = bmHostAllowed(getStringNonEmpty("dmr_server", DMR_SERVER).c_str())
+                    ? getStringNonEmpty("dmr_pass", DMR_PASSWORD) : String(DMR_PASSWORD);
+    bmSetAdaptive(preferences.getBool("bm_adaptive", false));
     dmrSingleTg = preferences.getBool("dmr_single", false);
     // "dmr_ta_on", not the old "dmr_ta" (default on in the first beta): everybody starts with it off,
     // as MMDVMHost (TalkerAlias=0)
@@ -454,9 +453,6 @@ void loadSettings()
     netsLoad(preferences.getString("nets", ""));            // saved by system_nets.cpp itself
     quietHoursLoad(preferences.getString("quiet_hours", ""));   // saved by system_quiet.cpp itself
     bandsLoad(preferences.getBool("bands", false));             // saved by system_bands.cpp itself
-    dmrXlxNum = getStringNonEmpty("dmr_xlx_num", "");
-    dmrXlxHost = getStringNonEmpty("dmr_xlx_host", "");
-    dmrXlxModuleWanted = preferences.getUChar("dmr_xlx_mod", 'A');
     dmrHistorySize = preferences.getUShort("dmr_hist_size", DMR_HISTORY_SIZE);
     dmrActivityTimeout = preferences.getUShort("dmr_act_tout", DMR_ACTIVITY_TIMEOUT);
     dmrUserCacheSize = preferences.getUShort("dmr_usr_cache", DMR_USER_CACHE_SIZE);
@@ -649,8 +645,6 @@ void loadSettings()
     espnowSenderEnabled   = preferences.getBool("espnow_sender", ESPNOW_SENDER);
     espnowReceiverMac     = preferences.getString("espnow_mac",  ESPNOW_RECEIVER_MAC_STR);
     espnowDebug           = preferences.getBool("espnow_debug",  ESPNOW_DEBUG);
-    espnowDmrEnabled      = preferences.getBool("espnow_dmr",    ESPNOW_DMR);
-    espnowPocsagEnabled   = preferences.getBool("espnow_pocsag", ESPNOW_POCSAG);
     espnowDmrHops         = preferences.getUChar("espnow_dmrhops", ESPNOW_DMR_HOPS);
     if (espnowDmrHops > 4) espnowDmrHops = 4;
     espnowCoordinator     = preferences.getString("espnow_coord", "");
@@ -1152,7 +1146,7 @@ void setup()
   tftReleaseSleepPins();             // woken by a button after Switch off / an empty battery
 #endif
   Serial.begin(115200);
-  delay(1000);
+  delay(50);
 
   // Initialize logger first to capture all messages
   initLogger();
@@ -1189,6 +1183,9 @@ void setup()
   // Load settings from NVS (or defaults on first boot)
   loadSettings();
   // Multi-mode core: pick the active voice mode (NVS) and set the mode flags to match (src/mmdvm/MODES.md)
+  modeDstarEnabled = modeYsfEnabled = modeP25Enabled = modeNxdnEnabled = modeM17Enabled = false;
+  modePocsagEnabled = dapnetEnabled = espnowDmrEnabled = espnowPocsagEnabled = false;
+  espnowSenderEnabled = false;
   mmdvmModeBoot();
   // Write keys that are missing in NVS (new firmware version, first boot). Unchanged values are
   // skipped by ESP-IDF NVS itself (it compares before writing), so this causes no flash wear.
@@ -1265,16 +1262,6 @@ void setup()
     addLogMessage("[Setup] ArduinoOTA enabled - initializing ArduinoOTA task");
     initArduinoOtaTask();
   }
-  if (espnowSenderEnabled || dmrServerEspNow || pocsagServerEspNow)
-  {
-    addLogMessage("[Setup] UniversalMesh enabled (sender=" +
-                  String(espnowSenderEnabled ? "yes" : "no") +
-                  " dmr-relay=" + String(dmrServerEspNow ? "yes" : "no") +
-                  " pocsag-relay=" + String(pocsagServerEspNow ? "yes" : "no") + ")");
-    initEspNow();
-    // ESP-NOW discovery responder — always active so transmitters can find this device
-    initEspNowDiscovery();
-  }
   // Initialize NTP time synchronization
   if (ntpEnabled)
   {
@@ -1334,30 +1321,6 @@ void setup()
   initDmrLookupTask();
   initModeCore();
 
-  if (modeDstarEnabled)
-  {
-    initDstarTask();
-  }
-
-  if (modeP25Enabled)
-  {
-    initP25Task();
-  }
-
-  if (modeNxdnEnabled)
-  {
-    initNxdnTask();
-  }
-
-  // POCSAG TX task — only if POCSAG mode is enabled
-  if (modePocsagEnabled) {
-    initPocsagTask();
-
-    // DAPNET network client — only if DAPNET is also enabled
-    if (dapnetEnabled) {
-      initDapnetTask();
-    }
-  }
 
   addLogMessage("[Setup] All system modules initialized!");
   addLogMessage("[Setup] RTOS scheduler managing all tasks");

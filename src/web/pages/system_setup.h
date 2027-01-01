@@ -107,8 +107,6 @@ String getSetupPageHTML()
             "this hotspot is already set up. Save &amp; Reboot makes the mode you pick below the active one, "
             "switches DMR to BrandMeister when you talk on DMR talkgroups, uses one frequency for receive and "
             "transmit (simplex) and applies the board preset you pick.";
-    if (dmrServerEspNow)
-      html += "<br><b>DMR now comes from UniversalMesh</b>: saving with DMR talkgroups switches it back to BrandMeister.";
     if (dmrRxFreq != dmrTxFreq)
       html += "<br><b>Receive and transmit frequency differ now</b>: saving here sets both to one frequency.";
     html += "</div>";
@@ -168,20 +166,18 @@ String getSetupPageHTML()
   html += "</div>";
 
   // 3. BrandMeister (only for DMR talkgroups)
-  // Only BrandMeister and TGIF here (port 62031, personal password); the DMR page has every network
   dmrHostDirRequest();
   int srvCount;
   const BMServer *srvList = dmrServerList(srvCount);
-  auto setupNet = [](const BMServer &s) { return !strcmp(s.network, "BrandMeister") || !strcmp(s.network, "TGIF"); };
+  auto setupNet = [](const BMServer &s) { return !strcmp(s.network, "BrandMeister"); };
   bool known = false;
   for (int i = 0; i < srvCount; i++) if (setupNet(srvList[i]) && dmrServer.equalsIgnoreCase(srvList[i].address)) known = true;
   html += "<div class='card setup-step' id='bm-card'><h3>BrandMeister</h3>";
   html += "<div class='metric'><span class='metric-label'>Server:</span><select id='server' onchange='serverChanged()' style='max-width:60%'>";
   for (int i = 0; i < srvCount; i++) {
     if (!setupNet(srvList[i])) continue;
-    bool tgif = !strcmp(srvList[i].network, "TGIF");
     html += "<option value='" + setupAttr(srvList[i].address) + "'" + (dmrServer.equalsIgnoreCase(srvList[i].address) ? " selected" : "") +
-            ">" + (tgif ? String("TGIF") : setupAttr(srvList[i].name)) + "</option>";
+            ">" + setupAttr(srvList[i].name) + "</option>";
   }
   html += "<option value='custom'" + String(known ? "" : " selected") + ">Other server...</option></select></div>";
   html += "<div class='metric' id='custom-row' style='display:" + String(known ? "none" : "flex") + "'>"
@@ -282,24 +278,8 @@ function $(id){return document.getElementById(id);}
   } catch (e) {}
 })();
 // Radio + where to talk -> mode key (the voice codec must match: no vocoder on the hotspot)
-var RADIOS=[['dmr','DMR radio'],['yaesu','Yaesu C4FM radio'],['nxdn','NXDN radio (Kenwood NXDN, Icom IDAS)'],
-  ['p25','P25 radio'],['dstar','D-Star radio (Icom)'],['m17','M17 radio']];
-var NETS=[['dmr','DMR talkgroups (BrandMeister / TGIF)'],['ysf','YSF reflector / FCS room'],['nxdn','NXDN reflector'],
-  ['p25','P25 reflector'],['dstar','D-Star reflector (XLX / DCS / REF)'],['m17','M17 reflector']];
-var XM={dmr:{dmr:'dmr',ysf:'dmr2ysf',nxdn:'dmr2nxdn'},yaesu:{dmr:'ysf2dmr',ysf:'ysf',nxdn:'ysf2nxdn',p25:'ysf2p25'},
-  nxdn:{dmr:'nxdn2dmr',ysf:'nxdn2ysf',nxdn:'nxdn'},p25:{ysf:'p252ysf',p25:'p25'},dstar:{dstar:'dstar'},m17:{m17:'m17'}};
-var HOME={dmr:'dmr',yaesu:'ysf',nxdn:'nxdn',p25:'p25',dstar:'dstar',m17:'m17'};
-var HINT={dmr:'', ysf:'Your Yaesu can talk in DN or VW.',
-  ysf2dmr:'Cross mode C4FM &gt; DMR: set your Yaesu to <b>DN</b> (digital narrow).',
-  ysf2nxdn:'Cross mode C4FM &gt; NXDN: set your Yaesu to <b>DN</b> (digital narrow).',
-  ysf2p25:'Cross mode C4FM &gt; P25: set your Yaesu to <b>VW</b> (voice wide / FR).',
-  dmr2ysf:'Cross mode DMR &gt; YSF: only callers in DN can be heard.',
-  dmr2nxdn:'Cross mode DMR &gt; NXDN.', nxdn2dmr:'Cross mode NXDN &gt; DMR.',
-  nxdn2ysf:'Cross mode NXDN &gt; YSF: only callers in DN can be heard.',
-  p252ysf:'Cross mode P25 &gt; YSF: only callers in VW can be heard.', nxdn:'', p25:'', dstar:'', m17:''};
-var DMRNET={dmr:1,ysf2dmr:1,nxdn2dmr:1};
-var NAME={dmr:'DMR',ysf:'YSF',nxdn:'NXDN',p25:'P25',dstar:'D-Star',m17:'M17',ysf2dmr:'C4FM &gt; DMR',dmr2ysf:'DMR &gt; YSF',
-  nxdn2dmr:'NXDN &gt; DMR',dmr2nxdn:'DMR &gt; NXDN',ysf2nxdn:'C4FM &gt; NXDN',nxdn2ysf:'NXDN &gt; YSF',ysf2p25:'C4FM &gt; P25',p252ysf:'P25 &gt; YSF'};
+var RADIOS=[['dmr','DMR radio']], NETS=[['dmr','BrandMeister']];
+var XM={dmr:{dmr:'dmr'}}, HOME={dmr:'dmr'}, HINT={dmr:''}, DMRNET={dmr:1}, NAME={dmr:'DMR'};
 function impl(k){ return IMPL.indexOf(k) >= 0; }
 function radioVal(){ var r = document.querySelector('input[name=radio]:checked'); return r ? r.value : 'dmr'; }
 function netVal(){ var r = document.querySelector('input[name=net]:checked'); return r ? r.value : ''; }

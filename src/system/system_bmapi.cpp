@@ -30,7 +30,6 @@ extern uint32_t userDmrId;
 extern uint8_t userDmrSsid;
 
 static const char *BM_API = "https://api.brandmeister.network/v2/device/";
-static const char *TGIF_API = "https://api.tgif.network/v1/static-talkgroups/";
 static const size_t BM_KEY_MAX = 1000;            // BrandMeister keys are JWTs of a few hundred characters
 static const size_t BM_BODY_MAX = 16384;          // a hotspot profile is a few hundred bytes
 static const char *const NVS_KEY_NAME[3] = {"", "bm_api_key", "tgif_api_key"};
@@ -128,7 +127,7 @@ static void loadKeys() {
   keysLoaded = true;
   Preferences p;
   if (!p.begin("mmdvm", true)) return;
-  for (int net = BMNET_BM; net <= BMNET_TGIF; net++) {
+  for (int net = BMNET_BM; net <= BMNET_BM; net++) {
     size_t n = p.isKey(NVS_KEY_NAME[net]) ? p.getBytesLength(NVS_KEY_NAME[net]) : 0;
     if (n == 0 || n > BM_KEY_MAX) continue;
     char *b = (char *)psAlloc(n + 1);
@@ -141,14 +140,14 @@ static void loadKeys() {
 }
 
 bool bmApiKeySet(uint8_t net) {
-  if (net != BMNET_BM && net != BMNET_TGIF) return false;
+  if (net != BMNET_BM) return false;
   Lock l;
   loadKeys();
   return keyBuf[net] && keyBuf[net][0];
 }
 
 bool bmApiSetKey(uint8_t net, const char *key) {
-  if (net != BMNET_BM && net != BMNET_TGIF) return false;
+  if (net != BMNET_BM) return false;
   // keep only the token: no spaces, no "Bearer " a user might paste with it
   String k = key ? key : "";
   k.trim();
@@ -339,31 +338,6 @@ static BmErr runBm(BmApiState *w, BmHttp &h, BmOp op, uint32_t tg, uint8_t slot,
   return BME_NONE;
 }
 
-static void parseTgif(BmApiState *w, BmHttp &h) {
-  long v;
-  if (bmJsonNum(h.body.buf, h.body.len, "enabled", &v)) w->tgifEnabled = v != 0;
-  if (bmJsonNum(h.body.buf, h.body.len, "limit", &v)) w->tgifLimit = (int)v;
-  if (bmJsonNum(h.body.buf, h.body.len, "supports_ts1", &v)) w->tgifTs1 = v != 0;
-  if (bmJsonNum(h.body.buf, h.body.len, "supports_ts2", &v)) w->tgifTs2 = v != 0;
-  int n = bmParseTgArray(h.body.buf, h.body.len, "memberships", w->statics, BM_MAX_STATIC);
-  if (n >= 0) { w->staticCount = n; w->fetched = true; }
-}
-
-// TGIF: every call needs the token; writes answer with the new list (no extra GET, as TGIF asks)
-static BmErr runTgif(BmApiState *w, BmHttp &h, BmOp op, uint32_t tg, uint8_t slot, const char *key) {
-  if (op == BMOP_DROP) return BME_NOT_SUPPORTED;
-  if (!key) return BME_NO_KEY;
-  String url = String(TGIF_API) + String(w->deviceId);
-  char json[48];
-  snprintf(json, sizeof(json), "{\"slot\":%u,\"talkgroup\":%lu}", slot, (unsigned long)tg);
-  int code = w->http = h.call(op == BMOP_ADD ? "POST" : op == BMOP_DEL ? "DELETE" : "GET", url,
-                              op == BMOP_LIST ? nullptr : json, key);
-  BmErr e = errOfHttp(code);
-  if (e != BME_NONE) { errDetail(h, w->detail, sizeof(w->detail)); return e; }
-  parseTgif(w, h);
-  return BME_NONE;
-}
-
 static const char *opName(BmOp op) {
   return op == BMOP_LIST ? "list" : op == BMOP_ADD ? "add" : op == BMOP_DEL ? "remove" : op == BMOP_DROP ? "drop dynamic" : "?";
 }
@@ -394,12 +368,12 @@ bool bmApiRun(BmOp op, uint32_t tg, uint8_t slot) {
   w->detail[0] = 0;
   w->http = 0;
   BmErr e;
-  if (net == BMNET_OTHER) e = BME_NOT_SUPPORTED;
+  if (net != BMNET_BM) e = BME_NOT_SUPPORTED;
   else if ((op == BMOP_ADD || op == BMOP_DEL) && (tg < 1 || tg > 16777215 || slot > 2)) e = BME_REJECTED;
   else if (!networkUp()) e = BME_NO_NETWORK;
   else {
     BmHttp *h = new BmHttp();
-    e = net == BMNET_BM ? runBm(w, *h, op, tg, slot, key) : runTgif(w, *h, op, tg, slot, key);
+    e = runBm(w, *h, op, tg, slot, key);
     delete h;
   }
   if (key) { memset(key, 0, strlen(key)); free(key); }

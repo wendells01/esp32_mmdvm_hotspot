@@ -73,29 +73,9 @@ String getNavigation(String currentPage = "home", String currentTime = "") {
   nav += "<div class='dropdown-submenu-menu'>";
   //nav += "<a href='/mode-select'>Mode Selection</a>";
   nav += "<a href='/mode-dmr'>DMR Mode</a>";
-  nav += "<a href='/mode-dstar'>D-Star Mode</a>";
-  nav += "<a href='/mode-ysf'>YSF / C4FM Mode</a>";
-  nav += "<a href='/mode-m17'>M17 Mode</a>";
-  nav += "<a href='/mode-nxdn'>NXDN Mode</a>";
-  nav += "<a href='/mode-p25'>P25 Mode</a>";
-  nav += "<a href='/mode-pocsag'>POCSAG Mode</a>";
   nav += "</div>";
   nav += "</div>";
 
-  // Submenu Cross Modes: the radio in one mode, the network in another (no vocoder)
-  nav += "<div class='dropdown-submenu' onclick='toggleSubmenu(event)'>";
-  nav += "<span>Cross Modes</span>";
-  nav += "<div class='dropdown-submenu-menu'>";
-  nav += "<a href='/mode-ysf2dmr'>C4FM &gt; DMR</a>";     // grouped by the radio: C4FM, NXDN, P25, DMR
-  nav += "<a href='/mode-ysf2nxdn'>C4FM &gt; NXDN</a>";
-  nav += "<a href='/mode-ysf2p25'>C4FM &gt; P25</a>";
-  nav += "<a href='/mode-nxdn2dmr'>NXDN &gt; DMR</a>";
-  nav += "<a href='/mode-nxdn2ysf'>NXDN &gt; YSF</a>";
-  nav += "<a href='/mode-p252ysf'>P25 &gt; YSF</a>";
-  nav += "<a href='/mode-dmr2ysf'>DMR &gt; YSF</a>";
-  nav += "<a href='/mode-dmr2nxdn'>DMR &gt; NXDN</a>";
-  nav += "</div>";
-  nav += "</div>";
   
   //Submenu Network Config
   nav += "<div class='dropdown-submenu' onclick='toggleSubmenu(event)'>";
@@ -104,7 +84,6 @@ String getNavigation(String currentPage = "home", String currentTime = "") {
   nav += "<a href='/system-wifi'>WiFi Config</a>";
   nav += "<a href='/system-network'>Network Config</a>";
   nav += "<a href='/service-wireguard'>WireGuard VPN</a>";
-  nav += "<a href='/service-espnow'>UniversalMesh</a>";
   nav += "</div>";
   nav += "</div>";
 
@@ -112,8 +91,6 @@ String getNavigation(String currentPage = "home", String currentTime = "") {
   nav += "<div class='dropdown-submenu' onclick='toggleSubmenu(event)'>";
   nav += "<span>Messaging</span>";
   nav += "<div class='dropdown-submenu-menu'>";
-  nav += "<a href='/service-dapnet'>DAPNET Config</a>";
-  nav += "<a href='/service-hampager'>HamPager Config</a>";
   nav += "<a href='/service-telegram'>Telegram Config</a>";
   nav += "<a href='/service-watchlist'>Watch List</a>";
   nav += "<a href='/service-nets'>Net Reminder</a>";
@@ -174,10 +151,6 @@ String getNavigation(String currentPage = "home", String currentTime = "") {
       nav += "setInterval(function(){fetch('/api/quiet-hours').then(function(r){return r.json();}).then(quietIcon).catch(function(){});},60000);";
     nav += "</script>";
   }
-  // Web player (/player): on a computer in its own small window (the same window is reused from every page);
-  // on a phone in the same tab, so the back button / gesture brings you back (a phone has no small windows)
-  nav += "<button class='theme-toggle' onclick='openPlayer()' "
-         "title='Player: listen in the browser'>&#128266;</button>";
   // Theme toggle button
   nav += "<button class='theme-toggle' onclick='toggleTheme()' title='Toggle Dark/Light Mode'>";
   nav += "<span id='themeIcon'>&#127769;</span>";  // Moon emoji
@@ -199,8 +172,6 @@ String getNavigation(String currentPage = "home", String currentTime = "") {
   nav += "if(!e.target.closest('.dropdown')){document.getElementById('menuDropdown').classList.remove('active');}";
   nav += "if(!e.target.closest('.navbar')){document.getElementById('navbar').classList.remove('open');}";
   nav += "});";
-  nav += "function openPlayer(){if(window.matchMedia('(max-width:700px)').matches)location.href='/player';"
-         "else window.open('/player','hsplayer','width=440,height=470');}";
   // Hamburger (phones): open/close the menu panel
   nav += "function toggleNavPanel(e){e.stopPropagation();document.getElementById('navbar').classList.toggle('open');}";
   nav += "function logoutNow(){ fetch('/api/logout',{method:'POST'}).then(function(){ location.reload(); }); }";

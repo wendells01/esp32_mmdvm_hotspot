@@ -83,25 +83,22 @@ String getMainPageHTML(int requestCount, float cpuUsage, uint32_t heapSize)
 
   // Page for N0CALL with no callsign set up yet
   if (userCallsign == "N0CALL") {
-    html += "<p style='color:var(--text-secondary);margin-bottom:0;'>Multi-mode digital voice hotspot</p>";
+    html += "<p style='color:var(--text-secondary);margin-bottom:0;'>DMR · BrandMeister</p>";
     html += "</div>"; // end hero
     html += "<div style='display:flex;flex-direction:column;gap:20px;margin-bottom:30px;'>";
     html += "<div class='feature'>";
     html += "<h3 style='margin-top:0;'>Welcome to ESP32 MMDVM</h3>";
-    html += "<p style='color:var(--text-secondary);margin-bottom:16px;'>This is an <strong style='color:var(--text-primary);'>ESP32-based MMDVM hotspot</strong> for amateur radio operators. It connects your station to digital radio networks and amateur paging systems over the internet &mdash; all configured and monitored from this web interface.</p>";
-    html += "<p style='color:var(--text-secondary);font-size:0.85em;font-weight:bold;margin-bottom:8px;letter-spacing:0.05em;text-transform:uppercase;'>Digital Voice &amp; Paging</p>";
+    html += "<p style='color:var(--text-secondary);margin-bottom:16px;'>This is an <strong style='color:var(--text-primary);'>ESP32-based MMDVM hotspot</strong> for amateur radio operators. It connects your station to BrandMeister over the internet &mdash; all configured and monitored from this web interface.</p>";
+    html += "<p style='color:var(--text-secondary);font-size:0.85em;font-weight:bold;margin-bottom:8px;letter-spacing:0.05em;text-transform:uppercase;'>Digital Voice</p>";
     html += "<div style='display:flex;flex-direction:column;gap:8px;margin-bottom:16px;'>";
-    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>DMR &mdash; Digital Mobile Radio</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Connect to worldwide talkgroups via BrandMeister or DMR+ networks. Talk to amateur radio operators around the globe with your DMR radio.</span></div></div>";
-    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>DAPNET &mdash; Decentralised Amateur Paging Network</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Receive paging messages from the DAPNET network, used by amateur radio operators and emergency services across Europe and beyond.</span></div></div>";
-    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>POCSAG &mdash; RF Pager Transmitter</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Transmit DAPNET messages over the air via POCSAG to compatible pager receivers in your area &mdash; turning this hotspot into a local POCSAG transmitter (with API support, no DAPNET needed).</span></div></div>";
+    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>DMR &mdash; Digital Mobile Radio</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Connect to worldwide talkgroups via BrandMeister. Talk to amateur radio operators around the globe with your DMR radio.</span></div></div>";
     html += "</div>";
     html += "<p style='color:var(--text-secondary);font-size:0.85em;font-weight:bold;margin-bottom:8px;letter-spacing:0.05em;text-transform:uppercase;'>Connectivity &amp; Integration</p>";
     html += "<div style='display:flex;flex-direction:column;gap:8px;margin-bottom:16px;'>";
-    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>MQTT</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Publish DMR activity, POCSAG messages, and system events to any MQTT broker. Integrate with Home Assistant, Node-RED, or your own automation.</span></div></div>";
+    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>MQTT</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Publish DMR activity and system events to any MQTT broker. Integrate with Home Assistant, Node-RED, or your own automation.</span></div></div>";
     html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>WireGuard VPN</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Built-in WireGuard client. Securely connect your hotspot to a private network or access it remotely without port forwarding.</span></div></div>";
-    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>WiFi &amp; Ethernet</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Connect via WiFi or wired Ethernet. Supports mDNS for easy local hostname access.</span></div></div>";
-    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>OLED Display</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Optional OLED screen shows live call info, callsign, and system status. Preview the display in real time from this web interface.</span></div></div>";
-    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>SD Card &mdash; DMR User Database</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Store the full DMR user database on a microSD card for fast local callsign lookups. Users are resolved from an in-memory cache first, then from the SD card, with a fallback to RadioID.net for any missing entries.</span></div></div>";
+    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>WiFi</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>Connect via WiFi. Supports mDNS for easy local hostname access.</span></div></div>";
+    html += "<div style='display:flex;gap:12px;align-items:flex-start;'><span style='color:var(--ok-color);font-size:1.1em;flex-shrink:0;'>&#9679;</span><div><strong style='color:var(--text-primary);'>TFT Display</strong><br><span style='color:var(--text-secondary);font-size:0.9em;'>The TFT screen shows live call info, callsign, and system status. Preview the display in real time from this web interface.</span></div></div>";
     html += "</div>";
     html += "<p style='color:var(--text-secondary);font-size:0.85em;font-weight:bold;margin-bottom:8px;letter-spacing:0.05em;text-transform:uppercase;'>Firmware Updates</p>";
     html += "<div style='display:flex;flex-direction:column;gap:8px;margin-bottom:4px;'>";
@@ -182,65 +179,14 @@ String getMainPageHTML(int requestCount, float cpuUsage, uint32_t heapSize)
     html += "</tr></thead>";
     html += "<tbody id='call-history-body'><tr><td colspan='9' style='padding:8px 6px;color:var(--text-secondary);'>Loading...</td></tr></tbody>";
     html += "</table></div></div>";
-  } else if (!dapnetEnabled && !modePocsagEnabled) {
+  } else {
     // No voice mode, no DAPNET, no POCSAG — nothing else will render below, show the notice
     html += "<div class='feature' style='text-align:center;padding:30px 20px;'>";
     html += "<div style='font-size:2.4em;margin-bottom:12px;'>&#128263;</div>";
     html += "<h3 style='margin-top:0;color:var(--text-secondary);'>No Mode Enabled</h3>";
-    html += "<p style='color:var(--text-secondary);margin-bottom:20px;'>Enable at least one digital voice mode &mdash; DMR, D-STAR, YSF / C4FM, P25, or NXDN &mdash; or POCSAG / DAPNET to see live activity here.</p>";
+    html += "<p style='color:var(--text-secondary);margin-bottom:20px;'>Enable DMR to see live activity here.</p>";
     html += "<button onclick=\"setTimeout(function(){document.getElementById('navbar').classList.add('open');document.getElementById('menuDropdown').classList.add('active');var s=document.querySelectorAll('.dropdown-submenu');s.forEach(function(e){e.classList.remove('active');});for(var i=0;i<s.length;i++){var sp=s[i].querySelector('span');if(sp&&sp.textContent.indexOf('Mode')>=0){s[i].classList.add('active');break;}}},0)\" style='padding:8px 22px;background:#007bff;color:#fff;border:none;border-radius:6px;font-size:0.95em;cursor:pointer;'>Go to Mode Settings</button>";
     html += "</div>";
-  }
-
-  if (modePocsagEnabled) {
-    // Card 3: Last Received DAPNET Messages (only if DAPNET client is enabled)
-    if (dapnetEnabled) {
-    html += "<div class='feature'>";
-    html += "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'>";
-    html += "<h3 style='margin:0;'>Last Received DAPNET</h3>";
-    html += "<span id='dapnet-hist-count' style='font-size:0.8em;color:var(--text-secondary);'></span>";
-    html += "</div>";
-    html += "<div style='overflow-x:auto;'>";
-    html += "<table style='width:100%;border-collapse:collapse;font-size:0.85em;'>";
-    html += "<thead><tr style='border-bottom:1px solid var(--border-color);'>";
-    html += "<th style='text-align:left;padding:4px 6px;color:var(--text-secondary);white-space:nowrap;'>Time</th>";
-    html += "<th style='text-align:left;padding:4px 6px;color:var(--text-secondary);'>RIC</th>";
-    html += "<th style='text-align:left;padding:4px 6px;color:var(--text-secondary);'>Message</th>";
-    html += "</tr></thead>";
-    html += "<tbody id='dapnet-hist-body'><tr><td colspan='3' style='padding:8px 6px;color:var(--text-secondary);'>No messages yet</td></tr></tbody>";
-    html += "</table></div></div>";
-    } // end if (dapnetEnabled)
-
-    // Card 4: POCSAG Queue
-    html += "<div class='feature'>";
-    html += "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'>";
-    html += "<h3 style='margin:0;'>POCSAG Queue</h3>";
-    html += "<span id='queue-status' style='font-size:0.8em;color:var(--text-secondary);'>0 / 0</span>";
-    html += "</div>";
-    html += "<div style='overflow-x:auto;'>";
-    html += "<table style='width:100%;border-collapse:collapse;font-size:0.85em;'>";
-    html += "<thead><tr style='border-bottom:1px solid var(--border-color);'>";
-    html += "<th style='text-align:left;padding:4px 6px;color:var(--text-secondary);'>RIC</th>";
-    html += "<th style='text-align:left;padding:4px 6px;color:var(--text-secondary);'>Message</th>";
-    html += "</tr></thead>";
-    html += "<tbody id='pocsag-queue-body'><tr><td colspan='2' style='padding:8px 6px;color:var(--text-secondary);'>Queue empty</td></tr></tbody>";
-    html += "</table></div></div>";
-
-    // Card 4: Last 15 Transmitted POCSAG
-    html += "<div class='feature'>";
-    html += "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'>";
-    html += "<h3 style='margin:0;'>Last 15 Transmitted POCSAG</h3>";
-    html += "<span id='pocsag-count' style='font-size:0.8em;color:var(--text-secondary);'></span>";
-    html += "</div>";
-    html += "<div style='overflow-x:auto;'>";
-    html += "<table style='width:100%;border-collapse:collapse;font-size:0.85em;'>";
-    html += "<thead><tr style='border-bottom:1px solid var(--border-color);'>";
-    html += "<th style='text-align:left;padding:4px 6px;color:var(--text-secondary);white-space:nowrap;'>Time</th>";
-    html += "<th style='text-align:left;padding:4px 6px;color:var(--text-secondary);'>RIC</th>";
-    html += "<th style='text-align:left;padding:4px 6px;color:var(--text-secondary);'>Message</th>";
-    html += "</tr></thead>";
-    html += "<tbody id='pocsag-tx-body'><tr><td colspan='3' style='padding:8px 6px;color:var(--text-secondary);'>No messages yet</td></tr></tbody>";
-    html += "</table></div></div>";
   }
 
   // Cards 5/6/7: row grid
@@ -294,7 +240,7 @@ String getMainPageHTML(int requestCount, float cpuUsage, uint32_t heapSize)
   // Card 5: Virtual OLED Display
   html += "<div class='feature'>";
   html += "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;'>";
-  html += "<h3 style='margin:0;'>OLED Display</h3>";
+  html += "<h3 style='margin:0;'>TFT Display</h3>";
   html += "<button onclick='openOledFullscreen()' title='Full screen' style='background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:1.3em;padding:2px 6px;line-height:1;'>&#x26F6;</button>";
   html += "</div>";
   html += "<div style='display:flex;justify-content:center;'>";
@@ -335,9 +281,6 @@ String getMainPageHTML(int requestCount, float cpuUsage, uint32_t heapSize)
   html += "<div id='mode-status-active' style='display:flex;flex-direction:column;gap:8px;margin-bottom:8px;'>";
   html += "<span style='color:var(--text-secondary);font-size:0.85em;'>Loading...</span>";
   html += "</div>";
-  // POCSAG right under it: it runs next to the voice mode (it borrows the modem briefly to send a page), so both
-  // are "running now". Off = DISABLED in the same place, the card doesn't jump
-  html += "<div id='mode-status-pocsag' style='display:flex;flex-direction:column;gap:8px;margin-bottom:12px;'></div>";
   // Below the line: the modes to switch to
   html += "<div style='border-top:1px solid var(--border-color);padding-top:12px;'>";
   html += "<div style='font-weight:bold;font-size:0.9em;margin-bottom:8px;'>Switch to</div>";
@@ -407,7 +350,7 @@ String getMainPageHTML(int requestCount, float cpuUsage, uint32_t heapSize)
   html += "document.getElementById('tft-power-knob').style.transform=d.on?'translateX(20px)':'translateX(0)';";
   html += "['dim','mid','full'].forEach(function(l){var b=document.getElementById('tft-br-'+l); var a=d.on&&d.level===l;";
   html += "b.style.background=a?'#007bff':''; b.style.color=a?'#fff':''; b.style.borderColor=a?'#007bff':'#555';});}";
-  html += "function refreshTftState(){fetch('/api/tft-brightness').then(function(r){return r.json();}).then(setTftState).catch(function(){});}";
+  html += "function refreshTftState(){if(document.hidden)return;fetch('/api/tft-brightness').then(function(r){return r.json();}).then(setTftState).catch(function(){});}";
   html += "function toggleTftPower(){fetch('/api/tft-power',{method:'POST'}).then(function(){setTimeout(refreshTftState,300);}).catch(function(){});}";
   html += "function setTftBrightness(l){fetch('/api/tft-brightness?level='+l,{method:'POST'}).then(function(r){return r.json();}).then(setTftState).catch(function(){});}";
   html += "refreshTftState(); setInterval(refreshTftState,5000);";
@@ -622,7 +565,7 @@ watchLoad();
 
   // DMR activity poll
   // Self-scheduling: the next request starts 2 s after the previous one ended, never overlapping
-  html += "function pollDmrActivity() {";
+  html += "function pollDmrActivity() {if(document.hidden){setTimeout(pollDmrActivity,2000);return;}";
   html += "  var ac = new AbortController(); var to = setTimeout(function(){ac.abort();}, 10000);";
   html += "  fetch('/api/dmr-activity', {signal: ac.signal}).then(function(r){if(!r.ok) throw new Error('HTTP '+r.status); return r.json();}).then(function(d){";
   html += "    dmrLoaded = true;";
@@ -680,64 +623,6 @@ watchLoad();
   html += "pollDmrActivity();";
   } // end anyVoiceModeEnabled JS block
 
-  // POCSAG TX history polling
-  html += "function pollPocsagTx() {";
-  html += "  fetch('/api/pocsag-tx-history').then(function(r){return r.json();}).then(function(d){";
-  html += "    var cnt = document.getElementById('pocsag-count'); if(cnt) cnt.textContent = d.count+' / 15';";
-  html += "    var tbody = document.getElementById('pocsag-tx-body'); if(!tbody) return;";
-  html += "    if (!d.items || d.items.length===0) { tbody.innerHTML='<tr><td colspan=\"3\" style=\"padding:8px 6px;color:var(--text-secondary);\">No messages yet</td></tr>'; return; }";
-  html += "    var rows='';";
-  html += "    for(var i=0;i<d.items.length;i++){";
-  html += "      var p=d.items[i]; var bg=(i%2===0)?'':'background:rgba(128,128,128,0.05);';";
-  html += "      rows+='<tr style=\"'+bg+'\"><td style=\"padding:4px 6px;color:var(--text-secondary);white-space:nowrap;\">'+(p.time||'')+'</td>';";
-  html += "      rows+='<td style=\"padding:4px 6px;font-weight:bold;white-space:nowrap;\">'+(p.ric||'')+'</td>';";
-  html += "      rows+='<td style=\"padding:4px 6px;word-break:break-word;\">'+(p.msg||'')+'</td></tr>';";
-  html += "    }";
-  html += "    tbody.innerHTML=rows;";
-  html += "  }).catch(function(){});";
-  html += "}";
-  html += "setInterval(pollPocsagTx, 5000);";
-  html += "pollPocsagTx();";
-
-  // POCSAG queue polling
-  html += "function pollPocsagQueue() {";
-  html += "  fetch('/api/pocsag-queue').then(function(r){return r.json();}).then(function(d){";
-  html += "    var st=document.getElementById('queue-status'); if(st) st.textContent=d.count+' / '+d.capacity;";
-  html += "    var tbody=document.getElementById('pocsag-queue-body'); if(!tbody) return;";
-  html += "    if(!d.items||d.items.length===0){tbody.innerHTML='<tr><td colspan=\"2\" style=\"padding:8px 6px;color:var(--text-secondary);\">Queue empty</td></tr>';return;}";
-  html += "    var rows='';";
-  html += "    for(var i=0;i<d.items.length;i++){";
-  html += "      var q=d.items[i]; var bg=(i%2===0)?'':'background:rgba(128,128,128,0.05);';";
-  html += "      rows+='<tr style=\"'+bg+'\"><td style=\"padding:4px 6px;font-weight:bold;white-space:nowrap;\">'+(q.ric||'')+'</td>';";
-  html += "      rows+='<td style=\"padding:4px 6px;word-break:break-word;\">'+(q.msg||'')+'</td></tr>';";
-  html += "    }";
-  html += "    tbody.innerHTML=rows;";
-  html += "  }).catch(function(){});";
-  html += "}";
-  html += "setInterval(pollPocsagQueue, 3000);";
-  html += "pollPocsagQueue();";
-
-  // DAPNET received message history polling
-  html += "function pollDapnetHistory() {";
-  html += "  var tbody=document.getElementById('dapnet-hist-body'); if(!tbody) return;";
-  html += "  fetch('/api/dapnet-history').then(function(r){return r.json();}).then(function(d){";
-  html += "    var cnt=document.getElementById('dapnet-hist-count'); if(cnt) cnt.textContent=d.count+' / 15';";
-  html += "    if(!d.items||d.items.length===0){tbody.innerHTML='<tr><td colspan=\"3\" style=\"padding:8px 6px;color:var(--text-secondary);\">No messages yet</td></tr>';return;}";
-  html += "    var rows='';";
-  html += "    for(var i=d.items.length-1;i>=0;i--){";
-  html += "      var m=d.items[i]; var bg=(i%2===0)?'':'background:rgba(128,128,128,0.05);';";
-  html += "      rows+='<tr style=\"'+bg+'\">';";
-  html += "      rows+='<td style=\"padding:4px 6px;white-space:nowrap;\">'+m.time+'</td>';";
-  html += "      rows+='<td style=\"padding:4px 6px;font-weight:bold;\">'+m.ric+'</td>';";
-  html += "      rows+='<td style=\"padding:4px 6px;word-break:break-word;\">'+m.msg+'</td>';";
-  html += "      rows+='</tr>';";
-  html += "    }";
-  html += "    tbody.innerHTML=rows;";
-  html += "  }).catch(function(){});";
-  html += "}";
-  html += "setInterval(pollDapnetHistory, 10000);";
-  html += "pollDapnetHistory();";
-
   // Service status polling
   html += "function renderStatusList(listId, items, order) {";
   html += "  var list = document.getElementById(listId); if(!list) return;";
@@ -769,7 +654,7 @@ watchLoad();
   html += "  }";
   html += "  list.innerHTML=h;";
   html += "}";
-  html += "function pollServiceStatus() {";
+  html += "function pollServiceStatus() {if(document.hidden)return;";
   html += "  fetch('/api/service-status').then(function(r){return r.json();}).then(function(d){";
   html += "    renderStatusList('service-status-list', d);";
   html += "  }).catch(function(){});";
@@ -778,12 +663,9 @@ watchLoad();
   html += "pollServiceStatus();";
 
   // Mode status polling
-  html += "function pollModeStatus() {";
+  html += "function pollModeStatus() {if(document.hidden)return;";
   html += "  fetch('/api/mode-status').then(function(r){return r.json();}).then(function(d){";
-  html += "    var pocsag = d.filter(function(m){ return m.id === 'pocsag'; });";
-  html += "    var voice = d.filter(function(m){ return m.id !== 'pocsag'; });";
-  html += "    renderModeCard(voice);";
-  html += "    renderStatusList('mode-status-pocsag', pocsag);";
+  html += "    renderModeCard(d);";
   html += "  }).catch(function(){});";
   html += "}";
   // Modes grouped by the radio they are for (keys of /api/mode-core = ids of /api/mode-status);
@@ -825,7 +707,7 @@ function pickMode(el){
     selectMode(k);
   });
 }
-function pollModeCore() {
+function pollModeCore() {if(document.hidden)return;
   fetch('/api/mode-core').then(function(r){return r.json();}).then(function(d){
     var s=document.getElementById('active-mode'); if(!s||document.activeElement===s) return;
     var name={},keys=[]; d.modes.forEach(function(m){ if(m.implemented){ name[m.key]=m.name; keys.push(m.key); } });

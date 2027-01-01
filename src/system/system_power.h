@@ -16,7 +16,8 @@
  *
  * Profiles (NVS "pwr_mode", web and TFT menu):
  *   0 performance  240 MHz always, Wi-Fi modem sleep off (lowest latency, highest drain)
- *   1 balanced     240 MHz while busy, 80 MHz when idle; Wi-Fi minimum modem sleep (default)
+ *   1 balanced     240 MHz while busy, 80 MHz when idle; Wi-Fi minimum modem sleep
+ *   3 auto         performance on USB, balanced on battery (default for new installs)
  *   2 saver        like balanced, plus maximum Wi-Fi modem sleep while idle (longer battery life,
  *                  the first packets of a call may arrive a little later)
  * Busy = a call on the radio or from the network, web use, OTA. Idle after 20 s.
@@ -41,5 +42,6 @@ bool powerIsIdle();
 
 // Mark CPU-clock activity now (full speed while busy). Called from the web server on every request.
 void powerActivity();
+void powerUsb(bool connected); // automatic profile: USB performance, battery balanced
 
 #endif // SYSTEM_POWER_H

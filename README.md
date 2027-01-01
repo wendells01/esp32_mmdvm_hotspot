@@ -1,3 +1,5 @@
+> **Branch experimental BrandMeister para TFT 1,9″** — [Guia da edição, compatibilidade e testes](BRANDMEISTER.md). O restante deste README descreve o projeto original multimodo.
+
 # ESP32 MMDVM Hotspot
 
 > **A note on commercial use:** this software has shown up on commercially sold devices without

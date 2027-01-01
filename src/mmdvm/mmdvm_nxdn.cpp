@@ -167,8 +167,6 @@ static void onRfFrame(const uint8_t *data, uint8_t len) {
   uint8_t net[NXDN_NET_DATA], net2[NXDN_NET_DATA];
   unsigned long now = millis();
   NxdnRfCall::Result r = rfCall.process(frame, ran(), net, net2);
-  if (r == NxdnRfCall::HEADER || r == NxdnRfCall::VOICE || r == NxdnRfCall::TRAILER) voiceTapNxdn(net);   // web player
-  else if (r == NxdnRfCall::LATE_HEADER) { voiceTapNxdn(net); voiceTapNxdn(net2); }
   switch (r) {
     case NxdnRfCall::NONE:
       return;
@@ -235,7 +233,6 @@ static void onNetData(const uint8_t *pkt, int len) {
   unsigned long now = millis();
   dmrLastNetRxMs = now;
   if (rfActive) { nxdnLink.stats.rfDropsNet++; return; }
-  if (!radioOut) voiceTapNxdn(p.data);              // web player (/player); DMR > NXDN: the DMR task taps it
   uint8_t frame[NXDN_FRAME_BYTES], hdr[NXDN_FRAME_BYTES];
   bool hdrMade = false, end = false;
   if (!netCall.process(p.data, ran(), frame, hdr, hdrMade, end)) return;

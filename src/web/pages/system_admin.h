@@ -106,7 +106,8 @@ String getSystemAdminPageHTML()
   html += "<h3>Power Profile</h3>";
   html += "<p>CPU clock and Wi-Fi power save by activity</p>";
   html += "<div class='action-buttons-vertical'>";
-  html += "<button id='pwr-performance' class='btn btn-primary' onclick=\"setPowerMode('performance')\">Performance (default, 240 MHz always)</button>";
+  html += "<button id='pwr-performance' class='btn btn-primary' onclick=\"setPowerMode('performance')\">Performance (240 MHz always)</button>";
+  html += "<button id='pwr-auto' class='btn btn-primary' onclick=\"setPowerMode('auto')\">Auto (USB: Performance / Battery: Balanced)</button>";
   html += "<button id='pwr-balanced' class='btn btn-primary' onclick=\"setPowerMode('balanced')\">Balanced</button>";
   html += "<button id='pwr-saver' class='btn btn-primary' onclick=\"setPowerMode('saver')\">Saver (longest battery life)</button>";
   html += "</div>";
@@ -317,7 +318,7 @@ String getSystemAdminPageHTML()
   html += "});";
 
   html += "function setPowerModeState(mode, idle, mhz) {";
-  html += "  var btns = {performance:'pwr-performance',balanced:'pwr-balanced',saver:'pwr-saver'};";
+  html += "  var btns = {auto:'pwr-auto',performance:'pwr-performance',balanced:'pwr-balanced',saver:'pwr-saver'};";
   html += "  Object.keys(btns).forEach(function(k) {";
   html += "    var b = document.getElementById(btns[k]); if(!b) return;";
   html += "    b.style.background = (k === mode) ? '#28a745' : '';";

@@ -18,7 +18,10 @@
 #include <WiFi.h>
 #include <esp_wifi.h>
 
-uint8_t powerMode = 0;
+uint8_t powerMode = 3;
+static volatile bool externalPower = false;
+void powerUsb(bool connected) { externalPower = connected; }
+static uint8_t profile() { return powerMode == 3 ? (externalPower ? 0 : 1) : powerMode; }
 
 static const uint32_t IDLE_AFTER_MS = 20000;
 static volatile unsigned long lastActivityMs = 0;
@@ -28,6 +31,7 @@ static wifi_ps_type_t currentPs = WIFI_PS_MIN_MODEM;
 const char *powerModeName(uint8_t mode)
 {
   switch (mode) {
+    case 3: return "auto";
     case 0: return "performance";
     case 2: return "saver";
     default: return "balanced";
@@ -49,12 +53,12 @@ static void apply(bool nowIdle)
   idle = nowIdle;
   // 80 MHz is the lowest clock that keeps Wi-Fi running; the APB bus stays at 80 MHz, so the
   // modem UART and the display bus timings do not change.
-  uint32_t mhz = (powerMode == 0 || !idle) ? 240 : 80;
+  uint32_t mhz = (profile() == 0 || !idle) ? 240 : 80;
   if (getCpuFrequencyMhz() != mhz) setCpuFrequencyMhz(mhz);
   // Access point mode (setup) never sleeps: phones drop a sleepy AP
   if (WiFi.getMode() & WIFI_MODE_AP) { setWifiPs(WIFI_PS_NONE); return; }
-  if (powerMode == 0) setWifiPs(WIFI_PS_NONE);
-  else if (powerMode == 2 && idle) setWifiPs(WIFI_PS_MAX_MODEM);
+  if (profile() == 0) setWifiPs(WIFI_PS_NONE);
+  else if (profile() == 2 && idle) setWifiPs(WIFI_PS_MAX_MODEM);
   else setWifiPs(WIFI_PS_MIN_MODEM);
 }
 
@@ -77,8 +81,8 @@ void powerTick()
     lastActivityMs = now;
   bool nowIdle = now - lastActivityMs > IDLE_AFTER_MS;
   static uint8_t appliedMode = 255;
-  if (nowIdle != idle || appliedMode != powerMode) {
-    appliedMode = powerMode;
+  if (nowIdle != idle || appliedMode != profile()) {
+    appliedMode = profile();
     apply(nowIdle);
   }
 }

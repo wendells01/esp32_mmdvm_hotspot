@@ -219,7 +219,6 @@ static void onRfFrame(uint8_t cmd, const uint8_t *data, uint8_t len) {
         rfStart();
       }
       sendLdu(frame, false);
-      if (!radioOut) voiceTapP25Ldu(frame, false, rfEs.algId);   // web player (/player); C4FM > P25: the bridge taps
       rfLdus++;
       if (rfLdus % 3 == 0 && !radioOut) showCall(rfLc.src, p25Link.s.reflId ? p25Link.s.reflId : rfLc.dst, false, false);
       break;
@@ -229,7 +228,6 @@ static void onRfFrame(uint8_t cmd, const uint8_t *data, uint8_t len) {
       P25Es es;
       if (p25Ldu2Decode(frame, es)) rfEs = es;
       sendLdu(frame, true);
-      if (!radioOut) voiceTapP25Ldu(frame, true, rfEs.algId);
       rfLdus++;
       break;
     }
@@ -293,7 +291,6 @@ static void onNetData(const uint8_t *pkt, int len) {
     rec[2] = (uint8_t)(p25Link.s.reflId >> 8);
     rec[3] = (uint8_t)p25Link.s.reflId;
   }
-  if (!radioOut) voiceTapP25Record(rec, want);          // web player (/player); C4FM > P25: the bridge taps
   uint32_t lostBefore = netAsm.lostImbe;
   int n = netAsm.add(rec, want, txNac());
   p25Link.stats.lost += netAsm.lostImbe - lostBefore;

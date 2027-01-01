@@ -93,8 +93,7 @@ const char *mmdvmActiveModeKey() { return mmdvmModeKey(mmdvmActiveMode); }
 
 bool mmdvmModeImplemented(uint8_t mode) {
   if (mode == MMDVM_MODE_DMR) return true;
-  const MmdvmModeOps *o = mmdvmModeOps(mode);
-  return o && o->implemented && o->implemented();
+  return false;
 }
 
 uint16_t mmdvmImplementedMask() {
@@ -103,25 +102,6 @@ uint16_t mmdvmImplementedMask() {
   return m;
 }
 
-static void registerBuiltinModes() {
-  static bool done = false;
-  if (done) return;
-  done = true;
-  ysfRegisterMode();
-  m17RegisterMode();                // ported from fernandofatech's CE fork
-  dstarRegisterMode();              // ported from fernandofatech's CE fork
-  p25RegisterMode();                // ported from fernandofatech's CE fork
-  nxdnRegisterMode();               // ported from fernandofatech's CE fork
-  ysf2dmrRegisterMode();            // C4FM > DMR cross mode, ported from fernandofatech's CE fork
-  dmr2ysfRegisterMode();            // DMR > YSF cross mode (the DMR task keeps the modem)
-  nxdn2dmrRegisterMode();           // NXDN > DMR cross mode (built like C4FM > DMR)
-  dmr2nxdnRegisterMode();           // DMR > NXDN cross mode (the DMR task keeps the modem)
-  ysf2nxdnRegisterMode();           // C4FM > NXDN cross mode (modem in YSF, the NXDN mode's network)
-  nxdn2ysfRegisterMode();           // NXDN > YSF cross mode (modem in NXDN, the YSF mode's network)
-  ysf2p25RegisterMode();            // C4FM > P25 cross mode (modem in YSF, the P25 mode's network)
-  p252ysfRegisterMode();            // P25 > YSF cross mode (modem in P25, the YSF mode's network)
-  // Next modes plug in here (see MODES.md)
-}
 
 // The old per-mode "enabled" flags follow the active mode, so the code that builds SET_CONFIG on its
 // own (setupMMDVM, CW ID restore, POCSAG restore) sets exactly the right enable bits. Only the modes
@@ -139,7 +119,6 @@ static void syncLegacyFlags(uint8_t mode) {
 }
 
 void mmdvmModeBoot() {
-  registerBuiltinModes();
   Preferences p;
   uint8_t saved = 0xFF;
   if (p.begin(NVS_NS, true)) {
@@ -149,6 +128,8 @@ void mmdvmModeBoot() {
   // Settings from before the mode selector: YSF switched on alone counts as "YSF active"
   if (saved == 0xFF && !modeDmrEnabled && modeYsfEnabled && mmdvmModeImplemented(MMDVM_MODE_YSF)) saved = MMDVM_MODE_YSF;
   uint8_t mode = mmdvmChooseBootMode(saved, modeDmrEnabled, mmdvmImplementedMask());
+  if (saved != 0xFF && saved != MMDVM_MODE_NONE && saved != MMDVM_MODE_DMR)
+    mode = MMDVM_MODE_DMR;
   mmdvmActiveMode = mode;
   syncLegacyFlags(mode);
   addLogMessage(String("[MODE] Active mode at boot: ") + mmdvmModeName(mode));
@@ -494,7 +475,6 @@ static void doSwitch(uint8_t to) {
 // ---------------------------------------------------------------------------------------------
 static void modeCoreTask(void *) {
   while (!mmdvmReady) vTaskDelay(100 / portTICK_PERIOD_MS);
-  txqAlloc();
   uint8_t mode = mmdvmActiveMode;
   if (mode != MMDVM_MODE_DMR) {
     // setupMMDVM() already put the modem in this mode from the legacy flags; send the full config once
@@ -546,7 +526,6 @@ static void modeCoreTask(void *) {
 }
 
 void initModeCore() {
-  registerBuiltinModes();
   xTaskCreatePinnedToCore(modeCoreTask, "Mode Core", 8192, NULL, MMDVM_DMR_PRIORITY, &coreTaskHandle, 1);
 }
 
@@ -563,10 +542,7 @@ String mmdvmModeStatusJson() {
   j += ",\"error\":\"";
   j += mmdvmCoreStats.lastSwitchError;
   j += "\",\"modes\":[";
-  static const uint8_t ORDER[] = {MMDVM_MODE_DMR, MMDVM_MODE_YSF, MMDVM_MODE_P25, MMDVM_MODE_NXDN, MMDVM_MODE_DSTAR, MMDVM_MODE_M17,
-                                  MMDVM_MODE_YSF2DMR, MMDVM_MODE_DMR2YSF, MMDVM_MODE_NXDN2DMR,
-                                  MMDVM_MODE_DMR2NXDN, MMDVM_MODE_YSF2NXDN, MMDVM_MODE_NXDN2YSF,
-                                  MMDVM_MODE_YSF2P25, MMDVM_MODE_P252YSF};
+  static const uint8_t ORDER[] = {MMDVM_MODE_DMR};
   for (size_t i = 0; i < sizeof(ORDER); i++) {
     if (i) j += ',';
     j += "{\"key\":\"";

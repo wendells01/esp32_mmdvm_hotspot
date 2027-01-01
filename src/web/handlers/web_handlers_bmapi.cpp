@@ -101,7 +101,7 @@ void registerBmApiRoutes() {
   server.on("/api/bm/drop", HTTP_POST, []() { bmApiRun(BMOP_DROP); sendState(); });
   server.on("/api/bm/key", HTTP_POST, []() {
     String n = server.arg("net");
-    uint8_t net = n == "bm" ? BMNET_BM : n == "tgif" ? BMNET_TGIF : BMNET_OTHER;
+    uint8_t net = n == "bm" ? BMNET_BM : BMNET_OTHER;
     String key = server.arg("key");
     if (net == BMNET_OTHER) { server.send(400, "text/plain", "Unknown network"); return; }
     if (!key.length() && server.arg("clear") != "1") { server.send(200, "text/plain", "API key not changed"); return; }

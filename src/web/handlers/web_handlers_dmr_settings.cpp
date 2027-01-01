@@ -24,6 +24,8 @@
   *   /api/dmr-favs, /api/dmr-fav-add, /api/dmr-fav-del, /api/dmr-link  - favourite talkgroups
  */
 
+#include "src/mmdvm/bm_policy.h"
+#include <Preferences.h>
 #include "src/web/handlers/web_handlers_dmr_settings.h"
 #include "src/mmdvm/mmdvm_dmr.h"             // dmrSendText()
 #include "src/system/system_webserver.h"
@@ -84,6 +86,20 @@ extern String dmrXlxNum;
 
 void registerDmrSettingsRoutes()
 {
+  server.on("/api/bm-quality", HTTP_GET, []() {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", bmDiagnostics());
+  });
+  server.on("/api/bm-quality", HTTP_POST, []() {
+    String value = server.arg("adaptive");
+    if (value != "0" && value != "1") { server.send(400, "text/plain", "Expected 0 or 1"); return; }
+    Preferences prefs;
+    bool ok = prefs.begin("mmdvm", false) && prefs.putBool("bm_adaptive", value == "1");
+    prefs.end();
+    if (!ok) { server.send(500, "text/plain", "NVS error"); return; }
+    bmSetAdaptive(value == "1");
+    server.send(200, "application/json", bmDiagnostics());
+  });
   server.on("/api/save-callsign", HTTP_POST, []()
             {
     if (!server.hasArg("callsign")) {
@@ -153,65 +169,38 @@ void registerDmrSettingsRoutes()
   // DMR Network Settings (server, password, frequencies, color code, rf power)
   server.on("/api/save-dmr-network", HTTP_POST, []()
             {
-    // source=espnow means ESP-NOW relay mode — BrandMeister fields are optional
-    bool espnow = (server.arg("source") == "espnow");
-    bool wasEspnow = dmrServerEspNow;
-
-    if (!espnow) {
-      if (!server.hasArg("server") || !server.hasArg("password")) {
-        server.send(400, "text/plain", "ERROR: Missing parameters");
-        return;
-      }
-      String srv = server.arg("server");
-      if (srv.length() < 1) {
-        server.send(400, "text/plain", "ERROR: Server address is required");
-        return;
-      }
-      uint8_t colorCode = server.arg("colorcode").toInt();
-      if (colorCode < 1 || colorCode > 15) {
-        server.send(400, "text/plain", "ERROR: Color Code must be 1-15");
-        return;
-      }
-      dmrServer   = srv;
-      if (server.hasArg("server2")) {          // backup server on the same network, empty = none
-        String srv2 = server.arg("server2");
-        srv2.trim();
-        dmrServer2 = srv2.equalsIgnoreCase(srv) ? String("") : srv2;
-      }
-      dmrPassword = server.arg("password");
-      if (server.hasArg("port")) {             // FreeDMR / DMR+ etc. use other ports than 62031
-        long port = server.arg("port").toInt();
-        if (port > 0 && port < 65536) dmrPort = (uint16_t)port;
-      }
-      dmrRxFreq   = server.arg("rxfreq").toInt();
-      dmrTxFreq   = server.arg("txfreq").toInt();
-      dmrColorCode = colorCode;
-      dmrRfPower  = server.arg("rfpower").toInt();
-    } else {
-      // Still save freq / CC / power — they're used for modem config even in relay mode
-      uint8_t colorCode = server.arg("colorcode").toInt();
-      if (colorCode >= 1 && colorCode <= 15) dmrColorCode = colorCode;
-      uint32_t rxFreq = server.arg("rxfreq").toInt();
-      uint32_t txFreq = server.arg("txfreq").toInt();
-      if (rxFreq > 0) dmrRxFreq = rxFreq;
-      if (txFreq > 0) dmrTxFreq = txFreq;
-      uint8_t rfPower = server.arg("rfpower").toInt();
-      dmrRfPower = rfPower;
+    String primary = server.arg("server"), backup = server.arg("server2");
+    primary.trim();
+    backup.trim();
+    if ((server.hasArg("source") && server.arg("source") != "brandmeister") ||
+        !bmHostAllowed(primary.c_str()) || (backup.length() && !bmHostAllowed(backup.c_str())) ||
+        (server.hasArg("port") && server.arg("port") != "62031")) {
+      server.send(400, "text/plain", "Use a BrandMeister master on port 62031");
+      return;
     }
-    dmrServerEspNow = espnow;
-
+    long cc = server.arg("colorcode").toInt(), power = server.arg("rfpower").toInt();
+    long rx = server.arg("rxfreq").toInt(), tx = server.arg("txfreq").toInt();
+    if (server.arg("password").isEmpty() || cc < 1 || cc > 15 ||
+        server.arg("rfpower").isEmpty() || power < 0 || power > 255 ||
+        rx < 100000000 || rx > 1000000000 || tx < 100000000 || tx > 1000000000) {
+      server.send(400, "text/plain", "Check the hotspot password, frequency, color code and power");
+      return;
+    }
+    if (!server.hasArg("server2")) backup = dmrServer2;
+    dmrServer = primary;
+    dmrServer2 = backup.equalsIgnoreCase(primary) ? String("") : backup;
+    dmrPassword = server.arg("password");
+    dmrPort = 62031;
+    dmrRxFreq = rx;
+    dmrTxFreq = tx;
+    dmrColorCode = cc;
+    dmrRfPower = power;
     saveSettings();
-    String src = espnow ? "UniversalMesh" : dmrServer;
-    if (!espnow) src += ":" + String(dmrPort) + (dmrServer2.length() ? ", backup " + dmrServer2 : String(""));
-    addLogMessage("[Settings] DMR network updated: " + src + " CC=" + String(dmrColorCode));
-    // Apply now instead of after a restart (idea from fernandofatech's CE fork, CE commit 155b844):
-    // new frequency / power / colour code to the modem, log out of the old master and in on the new one.
-    // The ESP-NOW relay (to, from or staying on it) still restarts, as before: its tasks start at boot.
+    addLogMessage("[Settings] BrandMeister master: " + primary);
     mmdvmRadioSettingsChanged();
-    bool now = !espnow && !wasEspnow;
-    if (now) dmrRequestReconnect();
-    server.send(200, "text/plain", "DMR network saved (" + src + ")" +
-                (now ? String(": reconnecting") : String(": restart the hotspot to apply"))); });
+    dmrRequestReconnect();
+    server.send(200, "text/plain", "DMR network saved: reconnecting");
+  });
 
   server.on("/api/reset-dmr-network", HTTP_POST, []()
             {
@@ -340,60 +329,6 @@ void registerDmrSettingsRoutes()
     saveSettings();
     addLogMessage(String("[Settings] DMR self only: ") + (dmrSelfOnly ? "on" : "off"));
     server.send(200, "application/json", String("{\"on\":") + (dmrSelfOnly ? "true" : "false") + "}"); });
-
-  // XLX reflector as the DMR network - idea from fernandofatech's Community Edition fork
-  server.on("/api/xlx-status", HTTP_GET, []()
-            {
-    bool active = dmrXlxActive();
-    String json = "{\"active\":" + String(active ? "true" : "false");
-    if (active) {
-      const XlxReflector *r = xlxDirFind(dmrXlxNum.c_str());
-      json += ",\"label\":\"" + dmrXlxLabel() + "\",\"linked\":" + String(dmrXlxLinkedModule ? "true" : "false") +
-              ",\"country\":\"" + String((r && r->country[0]) ? r->country : "") + "\"";
-    }
-    json += "}";
-    server.send(200, "application/json", json); });
-
-  server.on("/api/xlx-link", HTTP_POST, []()
-            {
-    if (!modeDmrEnabled) { server.send(200, "text/plain", "DMR mode is off"); return; }
-    String num = server.arg("num");
-    String modArg = server.arg("module");
-    char module = modArg.length() ? modArg[0] : 0;
-    if (!dmrXlxLink(num.c_str(), module, "web")) {
-      server.send(400, "text/plain", "ERROR: unknown reflector number or module"); return;
-    }
-    server.send(200, "text/plain", "Switching to XLX" + num + ", linking shortly"); });
-
-  server.on("/api/xlx-off", HTTP_POST, []()
-            {
-    dmrXlxOff("web");
-    server.send(200, "text/plain", "XLX off, back to the master"); });
-
-  // Reflector list for the datalist / search box (number + address only, see system_xlxdir.h)
-  server.on("/api/xlx-reflectors", HTTP_GET, []()
-            {
-    xlxDirRequest();
-    const XlxReflector *found[60];
-    String q = server.arg("q");
-    int n = q.length() ? xlxDirSearch(q.c_str(), found, 60) : 0;
-    const XlxDirData *d = xlxDirData();
-    String json = "{\"state\":" + String((int)xlxDirState()) + ",\"items\":[";
-    if (!q.length() && d) {
-      for (int i = 0; i < d->count && i < 300; i++) {
-        if (i) json += ',';
-        json += "{\"num\":\"" + String(d->entries[i].num) + "\",\"host\":\"" + String(d->entries[i].host) +
-                "\",\"country\":\"" + String(d->entries[i].country) + "\"}";
-      }
-    } else {
-      for (int i = 0; i < n; i++) {
-        if (i) json += ',';
-        json += "{\"num\":\"" + String(found[i]->num) + "\",\"host\":\"" + String(found[i]->host) +
-                "\",\"country\":\"" + String(found[i]->country) + "\"}";
-      }
-    }
-    json += "]}";
-    server.send(200, "application/json", json); });
 
   // DMR test transmission: the DMR task checks the modem state and logs the result
   server.on("/api/dmr-test-tx", HTTP_POST, []()

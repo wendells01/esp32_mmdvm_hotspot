@@ -65,7 +65,8 @@
 #include "src/system/system_firmware.h"
 #include "src/system/system_heapdebug.h"
 #include "src/system/system_oled.h"
-#include "src/system/voice_tap.h"          // voice frames for the web player (/player)
+#include "src/mmdvm/bm_policy.h"
+#include "src/system/net_resolve.h"          // voice frames for the web player (/player)
 
 // Lists (directories)
 #include "src/system/system_xlxdir.h"
@@ -160,6 +161,46 @@ bool dmrAuthRefused()
 
 // File-scope UDP socket (only used by dmrTask)
 static WiFiUDP dmrUdp;
+static IPAddress bmPeer;
+static unsigned refusals = 0;
+static uint32_t refusedAt = 0, pingSent = 0;
+static BmAudio audio;
+static volatile uint32_t bmRtt = 0, bmRejects = 0, bmSessions = 0;
+static volatile bool bmAdaptive = false;
+static volatile uint32_t shownGaps = 0, shownFills = 0, shownDrops = 0, shownMs = 360;
+void bmSetAdaptive(bool enabled) { bmAdaptive = enabled; }
+// Fixed history in RAM only. The DMR task never allocates or formats JSON here.
+struct BmEvent { uint32_t at; const char *reason; };
+static BmEvent events[8] = {};
+static unsigned nextEvent = 0;
+static portMUX_TYPE eventMux = portMUX_INITIALIZER_UNLOCKED;
+static void bmEvent(const char *reason) {
+  uint32_t at = millis();
+  portENTER_CRITICAL(&eventMux);
+  events[nextEvent] = {at, reason};
+  nextEvent = (nextEvent + 1) % 8;
+  portEXIT_CRITICAL(&eventMux);
+}
+
+String bmDiagnostics() {
+  BmEvent snapshot[8];
+  portENTER_CRITICAL(&eventMux);
+  unsigned head = nextEvent;
+  memcpy(snapshot, events, sizeof(events));
+  portEXIT_CRITICAL(&eventMux);
+  String j = String("{\"rtt\":") + (dmrLoggedIn ? bmRtt : 0U) + ",\"ignored\":" + bmRejects +
+    ",\"sessions\":" + bmSessions + ",\"gaps\":" + shownGaps + ",\"fills\":" + shownFills +
+    ",\"drops\":" + shownDrops + ",\"prefill\":" + shownMs +
+    ",\"adaptive\":" + (bmAdaptive ? "true" : "false") + ",\"events\":[";
+  uint32_t now = millis();
+  for (int i = 0; i < 8; ++i) {
+    const BmEvent &ev = snapshot[(head + 7 - i) % 8];
+    if (!ev.reason) break;
+    if (i) j += ',';
+    j += "{\"age\":" + String((now - ev.at) / 1000) + ",\"reason\":\"" + ev.reason + "\"}";
+  }
+  return j + "]}";
+}
 
 // Connection target actually in use this session: the configured master, or an XLX reflector's
 // host:62030 when one is active (see the XLX block below). Every dmrUdp.beginPacket() uses these,
@@ -255,7 +296,7 @@ static void rfQualityReport() {
   if (rfQBits == 0) { rfLastBer = -1.0f; return; }
   rfLastBer = 100.0f * rfQErrs / rfQBits;
   rfFinalBer = rfLastBer;
-  rfBerSeq++;
+  rfBerSeq = rfBerSeq + 1;
   if (rfQSrc) setDmrLastCallBer(String(rfQSrc), rfLastBer);   // call history / web / TFT
   char line[128];
   int n = snprintf(line, sizeof(line), "[DMR] RF quality: BER %.1f%% (%lu/%lu bits)",
@@ -295,7 +336,7 @@ static RfTot rfTot;                        // TX time limit (rf_tot.h)
 // the bridge (mmdvm_dmr2ysf.cpp / mmdvm_dmr2nxdn.cpp) instead of a master: no login, packets to and from
 // its queues.
 static inline bool dmrLocal() {
-  return mmdvmActiveMode == MMDVM_MODE_DMR2YSF || mmdvmActiveMode == MMDVM_MODE_DMR2NXDN;
+  return false;
 }
 
 // Callsign of the radio's caller for the bridge (looked up once per call)
@@ -342,7 +383,7 @@ static void sendRfToNet(uint8_t flags, const uint8_t *burst, uint8_t ber = 0) {
     return;
   }
 #endif
-  dmrUdp.beginPacket(dmrConnHost.c_str(), dmrConnPort);
+  dmrUdp.beginPacket(bmPeer, dmrConnPort);
   dmrUdp.write(p, sizeof(p));
   dmrUdp.endPacket();
   rfNetFrames++;
@@ -385,7 +426,7 @@ static unsigned long xlxLinkDueMs = 0;         // link the module at this time (
 static volatile bool xlxModuleChangeRequested = false;
 extern void saveSettings();
 
-bool dmrXlxActive() { return dmrXlxNum.length() > 0 && !dmrServerEspNow && !dmrLocal(); }
+bool dmrXlxActive() { return false; }
 
 String dmrXlxLabel() {
   char m = dmrXlxLinkedModule ? (char)dmrXlxLinkedModule : (char)dmrXlxModuleWanted;
@@ -456,7 +497,7 @@ static void sendNetFrame(uint8_t slot, uint32_t dst, bool group, uint32_t stream
   p[16] = stream >> 24; p[17] = stream >> 16; p[18] = stream >> 8; p[19] = stream;
   memcpy(&p[20], burst, 33);
   p[53] = 0; p[54] = 0;
-  dmrUdp.beginPacket(dmrConnHost.c_str(), dmrConnPort);
+  dmrUdp.beginPacket(bmPeer, dmrConnPort);
   dmrUdp.write(p, sizeof(p));
   dmrUdp.endPacket();
   dmrLastNetTxMs = millis();
@@ -725,7 +766,6 @@ static void handleRfFrame(uint8_t slot, const uint8_t *payload, uint8_t length) 
       DmrFullLc lc;
       bool ok = dmrDecodeFullLc(burst, dataType, lc);
       bool header = (dataType == DMR_DT_VOICE_LC_HEADER);
-      if (header) voiceTapDmr(slot, false, true, burst);   // web player (/player): encrypted or not
       // quality: a new call starts a new measurement
       if (ok && header && (rfCallSrc[slot] == 0 || lc.src != rfCallSrc[slot] || lc.dst != rfCallDst[slot])) {
         if (rfCallSrc[slot] != 0) rfQualityReport();
@@ -791,7 +831,6 @@ static void handleRfFrame(uint8_t slot, const uint8_t *payload, uint8_t length) 
     }
     uint8_t ambeErrs = dmrVoiceBurstErrors(burst);       // BER, as MMDVMHost (also DMRD byte 53)
     rfQBits += 141; rfQErrs += ambeErrs;
-    voiceTapDmr(slot, true, false, burst);                 // web player (/player)
     if (rfNetActive && slot == rfNetSlot && !rfNetData) {
       uint8_t flags;
       if (ctrl & 0x20) { rfNetVoiceN = 0; flags = 0x10; }                 // voice sync = frame A
@@ -1038,6 +1077,17 @@ void connectToDMRNetwork()
               ",\"callsign\":\"" + jsonStr(userCallsign) +
               "\",\"id\":" + String(idToSend) + "}");
 
+  bmPeer = IPAddress();
+  bmRtt = pingSent = 0;
+  audio = BmAudio{};
+  if (!bmHostAllowed(dmrConnHost.c_str()) || dmrConnPort != 62031 ||
+      !netHostByName(dmrConnHost.c_str(), bmPeer)) {
+    dmrLoginStatus = "BM: DNS / invalid server";
+    bmEvent("DNS ou endereço inválido");
+    addLogMessage("[DMR] " + dmrLoginStatus);
+    return;
+  }
+  lastLoginAttempt = millis();
   // RPTL packet: "RPTL" (4 bytes) + DMR_ID (4 bytes big-endian)
   uint8_t loginPacket[8];
   memcpy(loginPacket, "RPTL", 4);
@@ -1046,7 +1096,7 @@ void connectToDMRNetwork()
   loginPacket[6] = (idToSend >> 8) & 0xFF;
   loginPacket[7] = idToSend & 0xFF;
 
-  dmrUdp.beginPacket(dmrConnHost.c_str(), dmrConnPort);
+  dmrUdp.beginPacket(bmPeer, dmrConnPort);
   dmrUdp.write(loginPacket, 8);
   dmrUdp.endPacket();
 
@@ -1087,7 +1137,7 @@ void sendDMRAuth(const uint8_t *salt)
   authPacket[7] = idToSend & 0xFF;
   memcpy(authPacket + 8, hash, 32);
 
-  dmrUdp.beginPacket(dmrConnHost.c_str(), dmrConnPort);
+  dmrUdp.beginPacket(bmPeer, dmrConnPort);
   dmrUdp.write(authPacket, 40);
   dmrUdp.endPacket();
 
@@ -1143,7 +1193,7 @@ void sendDMRConfig()
   configPacket[7] = idToSend & 0xFF;
   memcpy(configPacket + 8, configString, 294);
 
-  dmrUdp.beginPacket(dmrConnHost.c_str(), dmrConnPort);
+  dmrUdp.beginPacket(bmPeer, dmrConnPort);
   dmrUdp.write(configPacket, 302);
   dmrUdp.endPacket();
 
@@ -1163,7 +1213,7 @@ void sendDMRKeepalive()
   keepalive[9] = (idToSend >> 8) & 0xFF;
   keepalive[10] = idToSend & 0xFF;
 
-  dmrUdp.beginPacket(dmrConnHost.c_str(), dmrConnPort);
+  dmrUdp.beginPacket(bmPeer, dmrConnPort);
   dmrUdp.write(keepalive, 11);
   dmrUdp.endPacket();
 }
@@ -1282,7 +1332,7 @@ static void talkerAliasRewrite(uint8_t flags, bool isNewTx, uint32_t src, uint32
 //   3. no packet for 360 ms in the middle of a call: 6 silent bursts (MMDVMHost's packet timer),
 //      at most 4 times in a row (1.4 s), so a call that ended without terminator does not hang on.
 static const uint8_t      NET_JITTER_BURSTS = 6;        // 360 ms
-static const unsigned long NET_JITTER_MS = 360;
+
 static bool     netVoiceOn = false;                     // voice bursts of a network call are going out
 static uint8_t  netLastN = 0;                           // voice position of the last burst (0 = A .. 5 = F)
 static uint32_t netVoiceSrc = 0, netVoiceDst = 0;
@@ -1303,6 +1353,7 @@ static void netEnqueueSilence(uint8_t count) {
     if (!enqueueTxFrame(cmd, 0x00, burst)) return;
     netLastN = n;
     dmrNetFilledBursts++;
+    shownFills = ++audio.fills;
   }
 }
 
@@ -1311,15 +1362,19 @@ static void netJitterPrefill(uint8_t slot, uint32_t src, uint32_t dst, bool grou
   uint8_t lc[12], burst[33];
   dmrBuildFullLc(DMR_DT_VOICE_LC_HEADER, src, dst, group, lc);
   dmrBuildDataBurst(DMR_DT_VOICE_LC_HEADER, dmrColorCode, lc, burst);
-  for (uint8_t i = 0; i < NET_JITTER_BURSTS; i++) enqueueTxFrame(cmd, 0x00, burst);
+  unsigned frames = audio.prefill(bmAdaptive);
+  shownMs = frames * 60;
+  for (unsigned i = 0; i < frames; i++)
+    if (!enqueueTxFrame(cmd, 0x00, burst)) shownDrops = ++audio.drops;
 }
 
 // Called by the DMR task every pass: a network call went quiet without its terminator
 static void netStallCheck() {
   if (!netVoiceOn || !netRxActive || netStallFills >= 4) return;
   unsigned long now = millis();
-  unsigned long since = netLastFillMs > netRxLastPktTime ? netLastFillMs : netRxLastPktTime;
-  if (now - since < NET_JITTER_MS) return;
+  // The first wait follows the cushion of this call. Later fills are full superframes.
+  unsigned long since = netStallFills ? netLastFillMs : netRxLastPktTime;
+  if (now - since < BmAudio::stallMs(shownMs, netStallFills != 0)) return;
   netEnqueueSilence(NET_JITTER_BURSTS);                  // a whole superframe: netLastN stays the same
   netLastFillMs = now;
   netStallFills++;
@@ -1454,6 +1509,13 @@ static void processDMRDPacket(const uint8_t* packet, int len)
     // a new stream within the same srcId/dstId/slot (e.g. a brief re-key), not real loss that size -
     // genuine UDP loss on a working link only ever drops a handful of frames at a time.
     uint8_t gap = (uint8_t)(seqNo - expectedSeqNo);
+    if (isNewTx) {
+      audio.start();
+      shownFills = 0;
+      shownDrops = 0;
+    } else if (gap <= 20) audio.gaps += gap;
+    if ((slotBits & 0x30) < 0x20) ++audio.packets;
+    shownGaps = audio.gaps;
     // Debug only: a missing packet now and then is normal (WiFi/BrandMeister) and the modem's buffer
     // covers it without an audible drop, so the line only worried users (#22).
     if (mmdvmDebug && !isNewTx && seqNo != expectedSeqNo && gap <= 20) {
@@ -1565,6 +1627,7 @@ static void processDMRDPacket(const uint8_t* packet, int len)
       static unsigned long lastTxDropLogMs = 0;
       static uint32_t txDropCount = 0;
       txDropCount++;
+      shownDrops = ++audio.drops;
       unsigned long now = millis();
       if (now - lastTxDropLogMs > 1000) {
         addLogMessage("[DMR] Net→RF TX buffer full - dropped " + String(txDropCount) + " frame(s)");
@@ -1583,9 +1646,7 @@ static void processDMRDPacket(const uint8_t* packet, int len)
   };
 
   if (bridge) {                                  // C4FM / NXDN > DMR: converted in the mode core
-    uint8_t ftB = (slotBits >> 4) & 0x03, dtB = slotBits & 0x0F;
-    if (ftB == 0 || ftB == 1) voiceTapDmr(slotNo, true, false, burstOut);       // web player (/player)
-    else if (dtB == DMR_DT_VOICE_LC_HEADER) voiceTapDmr(slotNo, false, true, burstOut);
+
     if (mmdvmActiveMode == MMDVM_MODE_NXDN2DMR) nxdn2dmrFromNetwork(packet, callsign.c_str());
     else ysf2dmrFromNetwork(packet, callsign.c_str());
     return;
@@ -1628,13 +1689,6 @@ static void processDMRDPacket(const uint8_t* packet, int len)
         uint8_t missing = (uint8_t)((n - (netLastN + 1) + 12) % 6);
         if (missing) {
           netEnqueueSilence(missing);
-          // The web player gets the same silence as the radio: without it a lost packet was a skip (60 ms of speech
-          // gone, the next word too early), which sounded choppy at a few % loss. Only the voice bits are tapped,
-          // so frame A (no embedded LC) will do.
-          static const bool noEmb[128] = {};
-          uint8_t sil[33];
-          dmrBuildVoiceBurst(0, dmrColorCode, noEmb, sil);
-          for (uint8_t i = 0; i < missing; i++) voiceTapDmr(slotNo, true, false, sil);
         }
         netQLost += missing;
         netQFrames += missing;
@@ -1642,7 +1696,6 @@ static void processDMRDPacket(const uint8_t* packet, int len)
       netQFrames++;
       netQErrs += dmrVoiceBurstErrors(burstOut);
       netQBits += 141;
-      voiceTapDmr(slotNo, true, false, burstOut);           // web player (/player)
       if (n == 0) netQualityShow(srcId);                    // BER + loss columns, once a superframe
       netVoiceOn = true;
       netLastN = n;
@@ -1652,8 +1705,6 @@ static void processDMRDPacket(const uint8_t* packet, int len)
       netVoiceSlot = slotNo;
     } else if (frameType == 2 && (slotBits & 0x0F) == DMR_DT_TERMINATOR_WITH_LC) {
       netVoiceOn = false;
-    } else if (frameType == 2 && (slotBits & 0x0F) == DMR_DT_VOICE_LC_HEADER) {
-      voiceTapDmr(slotNo, false, true, burstOut);           // web player: encrypted or not
     }
     uint8_t rfBurst[33];
     memcpy(rfBurst, burstOut, 33);
@@ -1675,7 +1726,7 @@ static void forwardRelayUplink() {
     if (!dmrLoggedIn || dmrState != DMR_STATE::CONNECTED) continue;
     uint32_t rpt = getDmrIdToSend();
     ep.data[11] = rpt >> 24; ep.data[12] = rpt >> 16; ep.data[13] = rpt >> 8; ep.data[14] = rpt;
-    dmrUdp.beginPacket(dmrConnHost.c_str(), dmrConnPort);
+    dmrUdp.beginPacket(bmPeer, dmrConnPort);
     dmrUdp.write(ep.data, ep.len);
     dmrUdp.endPacket();
     dmrLastNetTxMs = millis();
@@ -1733,9 +1784,13 @@ void handleDMRNetwork()
   // network audio (issue #22). The cap keeps a flood from starving the rest of the task.
   uint8_t packet[512];
   for (int n = 0; n < 32; n++) {
-    if (!dmrUdp.parsePacket()) break;
+    int size = dmrUdp.parsePacket();
+    if (size <= 0) break;
+    if (size > (int)sizeof(packet)) { dmrUdp.clear(); bmRejects = bmRejects + 1; continue; }
     int len = dmrUdp.read(packet, sizeof(packet));
     if (len <= 0) continue;
+    if (dmrUdp.remotePort() != dmrConnPort || dmrUdp.remoteIP() != bmPeer ||
+        dmrState == DMR_STATE::DISCONNECTED) { bmRejects = bmRejects + 1; continue; }
     handleDMRUdpPacket(packet, len);
   }
 }
@@ -1743,12 +1798,21 @@ void handleDMRNetwork()
 // One datagram from the master (login/auth answers, pings, DMRD audio)
 static void handleDMRUdpPacket(uint8_t *packet, int len)
 {
-  lastMasterRxMs = millis();
+  if (dmrState == DMR_STATE::CONNECTED && bmActivePacket(packet, len)) {
+    lastMasterRxMs = millis();
+  } else if (!(len >= 6 && !memcmp(packet, "MSTNAK", 6)) &&
+             !(len >= 5 && !memcmp(packet, "MSTCL", 5)) &&
+             !(len >= 6 && !memcmp(packet, "RPTACK", 6) && dmrState != DMR_STATE::CONNECTED)) {
+    bmRejects = bmRejects + 1;
+    return;
+  }
 
   // --- MSTNAK: Negative acknowledgment ---
   if (len >= 6 && memcmp(packet, "MSTNAK", 6) == 0)
   {
     dmrLoggedIn = false;
+    refusedAt = millis();
+    if (refusals < 3) ++refusals;
     dmrLoginStatus = "Login Failed";
 
     // The stage and what it usually means, as documented in DMRGateway (DMRNetwork.cpp).
@@ -1778,6 +1842,7 @@ static void handleDMRUdpPacket(uint8_t *packet, int len)
       break;
     }
     lastNakStage = code;
+    bmEvent(code == NAK_AUTH ? "Senha recusada" : code == NAK_CONFIG ? "Configuração recusada" : "Acesso recusado");
     lastNakMs = millis();
     if (code == NAK_AUTH) dmrLoginStatus = "Wrong hotspot password";
     addLogMessage("[DMR] Master NAK at stage " + stage + (hint.length() ? " - " + hint : ""));
@@ -1795,7 +1860,7 @@ static void handleDMRUdpPacket(uint8_t *packet, int len)
   // MMDVMHost does.
   if (len >= 6 && memcmp(packet, "RPTACK", 6) == 0)
   {
-    if (dmrState == DMR_STATE::WAITING_LOGIN && len < 10) return;   // no salt: not a login answer
+    if (dmrState == DMR_STATE::WAITING_LOGIN && len < 10) { bmRejects = bmRejects + 1; return; }   // no salt: not a login answer
     switch (dmrState)
     {
     case DMR_STATE::WAITING_LOGIN:
@@ -1826,6 +1891,9 @@ static void handleDMRUdpPacket(uint8_t *packet, int len)
       dmrLoginStatus = "Connected";
       netHealthMasterBack();
       dmrState = DMR_STATE::CONNECTED;
+      refusals = 0;
+      bmSessions = bmSessions + 1;
+      bmEvent(dmrOnBackup() ? "Conectado ao reserva" : "Conectado ao principal");
       loginAttempts = 0;
       lastKeepalive = millis();
       lastMasterRxMs = millis();
@@ -1850,7 +1918,10 @@ static void handleDMRUdpPacket(uint8_t *packet, int len)
   // --- MSTPONG: Keepalive response ---
   if (len >= 7 && memcmp(packet, "MSTPONG", 7) == 0)
   {
-    // Keepalive acknowledged - no action needed
+    if (dmrLoggedIn && pingSent) {
+      bmRtt = millis() - pingSent;
+      pingSent = 0;
+    }
     return;
   }
 
@@ -1861,12 +1932,13 @@ static void handleDMRUdpPacket(uint8_t *packet, int len)
     publishMqtt(mqttDmrTaskTopic.c_str(), "{\"event\":\"master_closed\"}");
     dmrLoggedIn = false;
     dmrLoginStatus = "Disconnected by server";
+    bmEvent("Servidor encerrou a sessão");
     dmrState = DMR_STATE::DISCONNECTED;
     return;
   }
 
   // --- DMRD: Incoming DMR data from BrandMeister ---
-  if (len >= 55 && memcmp(packet, "DMRD", 4) == 0)
+  if (dmrLoggedIn && len == 55 && memcmp(packet, "DMRD", 4) == 0)
   {
     // Forward raw DMRD packet to the remote node over ESP-NOW (sender mode).
     // The remote node runs the same firmware and processes it independently —
@@ -2058,7 +2130,7 @@ static void sendRptcl()
 {
   uint32_t id = getDmrIdToSend();
   uint8_t pkt[9] = {'R', 'P', 'T', 'C', 'L', (uint8_t)(id >> 24), (uint8_t)(id >> 16), (uint8_t)(id >> 8), (uint8_t)id};
-  dmrUdp.beginPacket(dmrConnHost.c_str(), dmrConnPort);
+  dmrUdp.beginPacket(bmPeer, dmrConnPort);
   dmrUdp.write(pkt, sizeof(pkt));
   dmrUdp.endPacket();
 }
@@ -2076,6 +2148,7 @@ static void dmrReconnectStep(bool netOnly)
   String from = dmrConnHost.length() ? dmrConnHost + ":" + String(dmrConnPort) : String("-");
   if (!dmrServerEspNow && dmrLoggedIn) sendRptcl();
   dmrLoggedIn = false;
+  refusals = 0;
   dmrBackup.settingsChanged();                     // start with the normal server
   // new frequency / power / colour code to the modem (C4FM > DMR: the mode core owns it and does that)
   bool ok = netOnly ? true : mmdvmModemReinit();
@@ -2236,30 +2309,46 @@ void dmrTask(void *parameter)
     }
     unsigned long now = millis();
 
+    // A Wi-Fi change invalidates the UDP session. Preserve the modem and its RF queues.
+    static bool hadLink = true;
+    bool haveLink = WiFi.status() == WL_CONNECTED || ethConnected;
+    if (hadLink && !haveLink) {
+      dmrUdp.stop();
+      dmrLoggedIn = false;
+      dmrState = DMR_STATE::DISCONNECTED;
+      dmrLoginStatus = "Wi-Fi offline";
+      bmEvent("Wi-Fi desconectado");
+      loginAttempts = 0;
+      addLogMessage("[DMR] Wi-Fi offline, waiting for network");
+    }
+    if (!hadLink && haveLink && !refusals) dmrResumeNow = true;
+    hadLink = haveLink;
+
     // ===== 1. Handle incoming DMR network packets (UDP or ESP-NOW queue) =====
-    handleDMRNetwork();
+    if (haveLink) handleDMRNetwork();
     if (netOnly) {                                // C4FM / NXDN > DMR: its bursts to the master (already paced)
       uint8_t bp[55];
       while (ysf2dmrToNetwork(bp) || nxdn2dmrToNetwork(bp)) {
         if (!dmrLoggedIn || dmrState != DMR_STATE::CONNECTED) continue;
         uint32_t rpt = getDmrIdToSend();
         bp[11] = rpt >> 24; bp[12] = rpt >> 16; bp[13] = rpt >> 8; bp[14] = rpt;
-        dmrUdp.beginPacket(dmrConnHost.c_str(), dmrConnPort);
+        dmrUdp.beginPacket(bmPeer, dmrConnPort);
         dmrUdp.write(bp, sizeof(bp));
         dmrUdp.endPacket();
         dmrLastNetTxMs = millis();
       }
     }
 
+    now = millis();
     // ===== 2. Login timeout and retry logic (BrandMeister only) =====
-    if (!dmrServerEspNow && !dmrLoggedIn && !dmrLocal())
+    if (haveLink && !dmrServerEspNow && !dmrLoggedIn && !dmrLocal())
     {
       if (dmrState == DMR_STATE::WAITING_LOGIN ||
           dmrState == DMR_STATE::WAITING_AUTH ||
           dmrState == DMR_STATE::WAITING_CONFIG)
       {
         // Check for login timeout
-        if (now - lastLoginAttempt >= DMR_LOGIN_TIMEOUT)
+        if ((int32_t)(now - lastLoginAttempt) >= DMR_LOGIN_TIMEOUT)
         {
           if (loginAttempts < DMR_LOGIN_MAX_RETRIES)
           {
@@ -2277,7 +2366,8 @@ void dmrTask(void *parameter)
             publishMqtt(mqttDmrTaskTopic.c_str(), "{\"event\":\"login_failed\",\"reason\":\"max_retries\"}");
             dmrLoginStatus = "Login Failed";
             dmrState = DMR_STATE::DISCONNECTED;
-            bool networkWorks = netHealthLoginRoundFailed();   // zombie Wi-Fi check (system_nethealth.h)
+            bool networkWorks = netHealthLoginRoundFailed();
+            bmEvent(networkWorks ? "Sem resposta ao login" : "Falha de rede local");   // zombie Wi-Fi check (system_nethealth.h)
             if (!dmrXlxActive() && dmrBackup.noAnswer(dmrServer2.length() > 0, networkWorks))
               addLogMessage("[DMR] No answer from " + dmrConnHost + ", next: " + dmrServerInUse() +
                             (dmrOnBackup() ? " (backup server)" : ""));
@@ -2286,10 +2376,10 @@ void dmrTask(void *parameter)
       }
       else if (dmrState == DMR_STATE::DISCONNECTED)
       {
-        // Auto-reconnect: immediate on first boot, 30s delay after a disconnect
+        // Retry promptly after outages, back off after explicit refusals.
         static unsigned long lastReconnectAttempt = 0;
         static bool firstConnect = true;
-        if (firstConnect || dmrResumeNow || (now - lastReconnectAttempt >= 30000))
+        if (firstConnect || dmrResumeNow || (uint32_t)(millis() - (refusals ? refusedAt : lastReconnectAttempt)) >= bmRetryMs(refusals))
         {
           if (firstConnect)
             addLogMessage("[DMR] Connecting to BrandMeister...");
@@ -2311,6 +2401,7 @@ void dmrTask(void *parameter)
       if (now - lastKeepalive >= DMR_KEEPALIVE_INTERVAL)
       {
         sendDMRKeepalive();
+        pingSent = millis();
         lastKeepalive = now;
       }
       // The master answers every ping; silence means the connection is dead (master restarted without
@@ -2322,6 +2413,7 @@ void dmrTask(void *parameter)
         publishMqtt(mqttDmrTaskTopic.c_str(), "{\"event\":\"connection_lost\",\"reason\":\"master_timeout\"}");
         dmrLoggedIn = false;
         dmrLoginStatus = "Connection lost";
+        bmEvent("Servidor sem resposta");
         dmrState = DMR_STATE::DISCONNECTED;
         netHealthMasterLost();
       }
@@ -2387,6 +2479,8 @@ void dmrTask(void *parameter)
                     (netQBits ? ", " + String(100.0f * netQLost / netQFrames, 1) + "% packet loss, BER " +
                                 String(100.0f * netQErrs / netQBits, 1) + "%" : String("")) +
                     (netStreamsSkippedFrames ? ", " + String(netStreamsSkippedFrames) + " frames of other callers skipped" : String("")));
+      addLogMessage("[BM] RX buffer " + String(shownMs) + " ms, gaps " + String(audio.gaps) +
+                    ", silence " + String(audio.fills) + ", drops " + String(audio.drops));
       netStreamsSkippedFrames = 0;
       netQualityShow(netRxSrcId);
       String json = "{\"event\":\"ended\""

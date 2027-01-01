@@ -62,7 +62,7 @@ String getModeDmrPageHTML()
   html += getNavigation("mode-dmr");
   html += "<div class='container'>";
   html += "<h1>DMR Configuration</h1>";
-  html += "<p>DMR through BrandMeister, TGIF, FreeDMR and other masters, or an XLX reflector. For station identity and location see <a href='/system-hotspot' style='color:var(--link-color);'>Hotspot Config</a>.</p>";
+  html += "<p>DMR via BrandMeister. For station identity and location see <a href='/system-hotspot' style='color:var(--link-color);'>Hotspot Config</a>.</p>";
   html += getModeBarHTML("dmr", "DMR");   // active mode + login state (WRONG PASSWORD), Make active / Turn off
   html += "<div class='admin-grid'>";
 
@@ -76,9 +76,6 @@ String getModeDmrPageHTML()
   html += "<span class='metric-label'>DMR Source:</span>";
   html += "<label style='margin-right:16px;cursor:pointer;'>";
   html += "<input type='radio' name='dmr_source' value='brandmeister'" + String(!dmrServerEspNow ? " checked" : "") + " onchange='updateSourceMode()'> BrandMeister";
-  html += "</label>";
-  html += "<label style='cursor:pointer;'>";
-  html += "<input type='radio' name='dmr_source' value='espnow'" + String(dmrServerEspNow ? " checked" : "") + " onchange='updateSourceMode()'> UniversalMesh";
   html += "</label>";
   html += "</div>";
   dmrHostDirRequest();                       // loads the downloaded list in the background (next page load)
@@ -109,7 +106,7 @@ String getModeDmrPageHTML()
   }
   if (*group) html += "</optgroup>";
   html += "</select>";
-  html += "<input type='text' id='serverInput' name='dmr_server' placeholder='IP or FQDN' value='" + htmlEscape(dmrServer) + "' style='width:38%;display:inline-block;'>";
+  html += "<input type='text' id='serverInput' name='dmr_server' placeholder='7242.master.brandmeister.network' value='" + htmlEscape(dmrServer) + "' style='width:38%;display:inline-block;'>";
   html += "</div>";
   // Backup server: the page fills the list with the other servers of the same network (fillBackup). Idea: fernandofatech's CE
   html += "<div class='metric'><span class='metric-label'>Backup server:</span>";
@@ -117,7 +114,7 @@ String getModeDmrPageHTML()
   html += "<input type='text' id='backupInput' name='dmr_server2' placeholder='none' value='" + htmlEscape(dmrServer2) + "' style='width:38%;display:inline-block;'>";
   html += "</div>";
   html += "<p style='font-size:0.85em;opacity:0.8;'>Takes over when your server has not answered for about a minute. It must be on the same network: it uses the same port and password.</p>";
-  html += "<div class='metric'><span class='metric-label'>Port:</span><input type='text' name='dmr_port' value='" + String(dmrPort) + "' maxlength='5' pattern='\\d{1,5}' title='1-65535'></div>";
+  html += "<div class='metric'><span class='metric-label'>Port:</span><input type='text' name='dmr_port' readonly value='" + String(dmrPort) + "' maxlength='5' pattern='\\d{1,5}' title='1-65535'></div>";
   html += "<div class='metric'><span class='metric-label'>Password:</span><input type='password' name='dmr_password' value='" + htmlEscape(dmrPassword) + "'></div>";
   html += "<p id='net-hint' style='font-size:0.85em;opacity:0.8;'>" +
           String(dmrHostDirLoaded() ? "Server list from pistar.uk (refreshed weekly)." : "Built-in server list (the newer list from pistar.uk loads in the background).") + "</p>";
@@ -180,30 +177,20 @@ String getModeDmrPageHTML()
   if (!tgNames) html += " Your DMR network is not BrandMeister: its talkgroups can have other numbers.";
   html += "</p>";
   html += "<div class='metric'><input id='tg-q' type='text' placeholder='Search name or number' style='width:100%' oninput='tgSearchSoon()'></div>";
-  html += "<div class='metric'><span class='metric-label'>Region:</span><select id='tg-g' onchange='tgSearch()'><option value=''>All</option></select></div>";
+  html += "<div class='metric'><span class='metric-label'>Region:</span><select id='tg-g' onchange='tgSearch()'><option value=''>All</option><option value='724'>Brasil</option></select></div>";
+  html += R"BM(<button class='btn btn-secondary' type='button' onclick="document.getElementById('tg-q').value='';document.getElementById('tg-g').value='724';tgSearch()">Brasil · 724</button>)BM";
   html += "<p id='tg-state' style='font-size:0.85em;opacity:0.8;'>Loading the talkgroup list...</p>";
   html += "<div id='tg-list' style='max-height:320px;overflow-y:auto;'></div>";
   html += "</div>";
 
-  // Card: XLX reflector as the DMR network - idea from fernandofatech's Community Edition fork
-  html += "<div class='card'>";
-  html += "<h3>XLX Reflector</h3>";
-  html += "<p>Pick an XLX reflector by number and a module (A-Z) instead of a custom server. Your "
-          "BrandMeister/other master settings above are kept and used again once this is switched off.</p>";
-  html += "<p id='xlx-status' style='font-weight:bold;'>Loading...</p>";
-  html += "<div style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;'>";
-  html += "<input type='text' id='xlx-num' placeholder='Reflector, e.g. 950' value='" +
-          dmrXlxNum + "' style='width:140px;'>";
-  html += "<button class='btn btn-secondary' type='button' onclick='xlxBrowse()'>Browse&hellip;</button>";
-  html += "<select id='xlx-module'>";
-  for (char m = 'A'; m <= 'Z'; m++)
-    html += "<option value='" + String(m) + "'" + String((char)dmrXlxModuleWanted == m ? " selected" : "") + ">" + String(m) + "</option>";
-  html += "</select>";
-  html += "<button class='btn btn-primary' type='button' onclick='xlxLink()'>Link</button>";
-  html += "<button class='btn btn-danger' type='button' onclick='xlxOff()'>Off (back to master)</button>";
-  html += "</div>";
-  html += "</div>";
-
+  html += R"BM(<div class='card'><h3>BrandMeister · Diagnóstico</h3>
+<div class='metric'><span class='metric-label'>Servidor</span><span id='bm-link'>—</span></div>
+<div class='metric'><span class='metric-label'>Última recepção</span><span id='bm-rx'>—</span></div>
+<div class='metric'><span class='metric-label'>Buffer inicial</span><span id='bm-buffer'>—</span></div>
+<label><input type='checkbox' id='bm-adaptive' disabled> Adaptativo experimental (240–360 ms)</label>
+<details><summary>Histórico de conexão</summary><div id='bm-events'></div></details>
+<p id='bm-note'>Após três chamadas estáveis, reduz o buffer da próxima chamada. Volta a 360 ms após falhas.</p>
+</div>)BM";
   // Card 3: test transmission (TX path check without a network call)
   html += "<div class='card'>";
   html += "<h3>Test Transmission</h3>";
@@ -235,6 +222,37 @@ String getModeDmrPageHTML()
   // ===============================
   html += "<script>\n";
 
+  html += R"BM((function(){
+    const el = id => document.getElementById(id), box = el('bm-adaptive');
+    let busy = false;
+    async function update(save) {
+      if (busy || (!save && document.hidden)) return;
+      box.disabled = true;
+      busy = true;
+      try {
+        const r = await fetch('/api/bm-quality', save ? {method:'POST',body:new URLSearchParams({adaptive:box.checked?'1':'0'})} : {});
+        if (!r.ok) throw Error();
+        const d = await r.json();
+        box.checked = d.adaptive;
+        el('bm-link').textContent = (d.rtt ? d.rtt+' ms' : '—')+' · sessões: '+d.sessions+' · ignorados: '+d.ignored;
+        el('bm-rx').textContent = 'Lacunas: '+d.gaps+' · silêncio: '+d.fills+' · descartes: '+d.drops;
+        el('bm-buffer').textContent = d.prefill+' ms';
+        const history = el('bm-events');
+        history.textContent = '';
+        for (const event of (d.events || [])) {
+          const line = document.createElement('p');
+          line.textContent = event.reason+' · há '+event.age+' s';
+          history.appendChild(line);
+        }
+      } catch(e) {
+        if (save) box.checked = !box.checked;
+        el('bm-link').textContent = 'Sem resposta';
+      } finally { busy = false; box.disabled = false; }
+    }
+    box.onchange = () => { box.disabled = true; update(true); };
+    update(false);
+    setInterval(() => { if (!box.disabled) update(false); }, 5000);
+  })();)BM";
   // Modal helpers
   html += "function showModal(contentFn) {\n";
   html += "  var overlay = document.createElement('div');\n";
@@ -333,9 +351,6 @@ String getModeDmrPageHTML()
   html += "  if (!colorcode || colorcode < 1 || colorcode > 15) { showAlert('Color Code must be 1-15'); return false; }\n";
   html += "  var body = 'source=' + source + '&rxfreq=' + rxfreq + '&txfreq=' + txfreq + '&colorcode=' + colorcode + '&rfpower=' + rfpower;\n";
   html += "  var confirmMsg;\n";
-  html += "  if (source === 'espnow') {\n";
-  html += "    confirmMsg = 'Save DMR network settings?<br><br>Source: UniversalMesh';\n";
-  html += "  } else {\n";
   html += "    var server = document.getElementById('serverInput').value;\n";
   html += "    var password = document.querySelector('[name=dmr_password]').value;\n";
   html += "    if (!server) { showAlert('Server address is required'); return false; }\n";
@@ -345,8 +360,7 @@ String getModeDmrPageHTML()
   html += "    body += '&server=' + encodeURIComponent(server) + '&password=' + encodeURIComponent(password) + '&port=' + port;\n";
   html += "    var backup = document.getElementById('backupInput').value.trim();\n";
   html += "    body += '&server2=' + encodeURIComponent(backup);\n";
-  html += "    confirmMsg = 'Save DMR network settings?<br><br>Server: ' + server + (backup ? '<br>Backup server: ' + backup.replace(/</g, '&lt;') : '');\n";
-  html += "  }\n";
+  html += "    confirmMsg = 'Save DMR network settings?<br><br>Server: ' + tgEsc(server) + (backup ? '<br>Backup server: ' + backup.replace(/</g, '&lt;') : '');\n";
   html += "  showConfirm(confirmMsg, function() {\n";
   html += "    fetch('/api/save-dmr-network', {\n";
   html += "      method: 'POST',\n";
@@ -377,7 +391,7 @@ String getModeDmrPageHTML()
   html += "  fetch('/api/bm-talkgroups?q=' + encodeURIComponent(q) + (g !== '' ? '&g=' + g : '')).then(function(r){return r.json();}).then(function(j){\n";
   html += "    var st = document.getElementById('tg-state');\n";
   html += "    if (!tgGroupsDone && j.groups.length) { tgGroupsDone = true; var s = document.getElementById('tg-g');\n";
-  html += "      j.groups.forEach(function(x){ var o = document.createElement('option'); o.value = x.k; o.textContent = x.n + ' (' + x.c + ')'; s.appendChild(o); }); }\n";
+  html += "      j.groups.forEach(function(x){ if(x.k===724)return; var o = document.createElement('option'); o.value = x.k; o.textContent = x.n + ' (' + x.c + ')'; s.appendChild(o); }); }\n";
   html += "    if (j.state === 'loading') { st.textContent = 'Loading the talkgroup list...'; setTimeout(tgSearch, 3000); }\n";
   html += "    else if (j.state === 'failed') st.textContent = 'The talkgroup list could not be downloaded from BrandMeister, trying again later.';\n";
   html += "    else st.textContent = j.matched > j.items.length ? j.items.length + ' of ' + j.matched + ' shown, search to narrow down' : j.matched + ' talkgroups';\n";
@@ -402,67 +416,6 @@ String getModeDmrPageHTML()
   html += "    .catch(function() { showAlert('No answer from the hotspot.'); });\n";
   html += "}\n";
 
-  // XLX reflector
-  html += "function xlxStatus() {\n";
-  html += "  fetch('/api/xlx-status').then(function(r){return r.json();}).then(function(d){\n";
-  html += "    var el = document.getElementById('xlx-status'); if (!el) return;\n";
-  html += "    if (!d.active) { el.textContent = 'Off: using the master above.'; el.style.color = ''; return; }\n";
-  html += "    el.textContent = d.label + (d.country ? ' (' + d.country + ')' : '') + (d.linked ? ' - module linked' : ' - linking...');\n";
-  html += "    el.style.color = d.linked ? 'var(--ok-color)' : 'var(--warn-color)';\n";
-  html += "  }).catch(function(){});\n";
-  html += "}\n";
-  html += "function xlxLink() {\n";
-  html += "  var num = document.getElementById('xlx-num').value.trim();\n";
-  html += "  var mod = document.getElementById('xlx-module').value;\n";
-  html += "  if (!num) { showAlert('Type a reflector number, e.g. 950'); return; }\n";
-  html += "  fetch('/api/xlx-link?num=' + encodeURIComponent(num) + '&module=' + mod, {method:'POST'})\n";
-  html += "    .then(function(r){return r.text();}).then(function(msg){ showAlert(msg); xlxStatus(); }).catch(function(){});\n";
-  html += "}\n";
-  html += "function xlxOff() {\n";
-  html += "  fetch('/api/xlx-off', {method:'POST'}).then(function(r){return r.text();}).then(function(msg){ showAlert(msg); xlxStatus(); }).catch(function(){});\n";
-  html += "}\n";
-  html += "function xlxFetchList(q, cb) {\n";
-  html += "  fetch('/api/xlx-reflectors' + (q ? '?q=' + encodeURIComponent(q) : '')).then(function(r){return r.json();})\n";
-  html += "    .then(function(d){ cb(d.items, d.state); }).catch(function(){ cb([], -1); });\n";
-  html += "}\n";
-  html += "function xlxBrowse() {\n";
-  html += "  showModal(function(box, close) {\n";
-  html += "    box.style.minWidth = '320px';\n";
-  html += "    box.innerHTML = '<h4>XLX reflectors</h4>"
-          "<input type=\"text\" id=\"xlx-browse-q\" placeholder=\"Search number or address\" style=\"width:100%;margin-bottom:10px;\">"
-          "<div id=\"xlx-browse-list\" style=\"max-height:260px;overflow-y:auto;\">Loading...</div>';\n";
-  html += "    var listEl = box.querySelector('#xlx-browse-list');\n";
-  html += "    var fill = function(q) {\n";
-  html += "      xlxFetchList(q, function(items, state) {\n";
-  html += "        if (!items.length) {\n";
-  html += "          if ((state === 0 || state === 1) && !q && document.body.contains(listEl)) {\n";
-  html += "            listEl.innerHTML = 'Loading the reflector list...';\n";
-  html += "            setTimeout(function(){ if (document.body.contains(listEl)) fill(''); }, 2000);\n";
-  html += "            return;\n";
-  html += "          }\n";
-  html += "          listEl.innerHTML = (state === 3) ? 'Download failed, try again later.' : 'No match.';\n";
-  html += "          return;\n";
-  html += "        }\n";
-  html += "        var h = '';\n";
-  html += "        items.forEach(function(r){\n";
-  html += "          h += '<div style=\"padding:6px 4px;cursor:pointer;border-bottom:1px solid var(--border-color);\" ' +\n";
-  html += "               'onclick=\"document.getElementById(\\'xlx-num\\').value=\\''+r.num+'\\';this.closest(\\'.modal-overlay\\').remove();\">' +\n";
-  html += "               '<b>XLX' + r.num + '</b> &nbsp; ' + (r.country ? r.country + ' &nbsp; ' : '') + r.host + '</div>';\n";
-  html += "        });\n";
-  html += "        listEl.innerHTML = h;\n";
-  html += "      });\n";
-  html += "    };\n";
-  html += "    fill('');\n";
-  html += "    var deb = null;\n";
-  html += "    box.querySelector('#xlx-browse-q').addEventListener('input', function(e) {\n";
-  html += "      clearTimeout(deb); var v = e.target.value; deb = setTimeout(function(){ fill(v); }, 250);\n";
-  html += "    });\n";
-  html += "    var btns = document.createElement('div'); btns.className = 'modal-buttons';\n";
-  html += "    var cancel = document.createElement('button'); cancel.textContent = 'Close'; cancel.className = 'btn btn-secondary';\n";
-  html += "    cancel.onclick = close; btns.appendChild(cancel); box.appendChild(btns);\n";
-  html += "  });\n";
-  html += "}\n";
-  html += "xlxStatus(); setInterval(xlxStatus, 5000);\n";
   html += "tgSearch();\n";
 
 

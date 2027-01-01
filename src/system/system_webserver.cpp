@@ -26,9 +26,6 @@
 #include <PubSubClient.h>
 #include "src/web/pages/main.h"
 #include "src/web/pages/live.h"
-#include "src/web/pages/player.h"
-#include "src/system/voice_tap.h"
-#include "src/system/player_decoder.h"
 #include "src/web/pages/system_login.h"
 #include "src/web/pages/mode_dmr.h"
 #include "src/web/pages/mode_dstar.h"
@@ -355,7 +352,6 @@ void webServerTask(void *parameter) {
     server.collectHeaders(COLLECT_HEADERS, 1);
     addLogMessage("[WebServer Task] Listening on port " + String(webServerPort));
   registerRadioRoutes();
-  registerPocsagRoutes();
   registerWifiRoutes();
   // Origin header on every response (added before auth, so 401 replies carry it too)
   server.addMiddleware([](WebServer &srv, Middleware::Callback next) -> bool {
@@ -374,7 +370,7 @@ void webServerTask(void *parameter) {
 #endif
   // Global auth middleware - protects all routes when webEnabled is true
   server.addMiddleware([](WebServer &srv, Middleware::Callback next) -> bool {
-    powerActivity();   // full CPU clock while someone uses the web interface
+    if (srv.method() != HTTP_GET || !srv.uri().startsWith("/api/")) powerActivity();
     {   // a page being loaded (not the 1 s polls of an open dashboard): the update check waits for quiet
       extern volatile unsigned long webLastPageMs;
       const String &u = srv.uri();
@@ -464,22 +460,6 @@ void webServerTask(void *parameter) {
   });
   server.on("/", handleRoot);
   server.on("/live", handleLive);
-  // Web player: the voice frames of the current call, decoded and played in the browser (voice_tap.h)
-  server.on("/player", HTTP_GET, []() { requestCount++; sendPage(getPlayerPageHTML); });
-  // The player's voice decoders (Codec 2 + IMBE) from LittleFS; not here (yet): 404, the player takes GitHub
-  // and the hotspot fetches its own copy in the background (player_decoder.h)
-  server.on("/player/voice.js", HTTP_GET, []() {
-    if (playerDecoderServe()) return;
-    playerDecoderRequest();
-    server.sendHeader("Cache-Control", "no-store");
-    server.send(404, "text/plain", "Decoder not on this hotspot yet");
-  });
-  server.on("/api/player/decoder", HTTP_POST, playerDecoderUploadDone, playerDecoderUpload);
-  server.on("/api/player/decoder-status", HTTP_GET, playerDecoderStatus);
-  server.on("/api/voice", HTTP_GET, []() {
-    server.sendHeader("Cache-Control", "no-store");
-    server.send(200, "application/json", voiceTapJson((uint32_t)strtoul(server.arg("since").c_str(), nullptr, 10)));
-  });
   // Live View map + script: cached by the browser for good, the page links them with ?v=<hash of
   // the content>, so a changed map/script gets a new URL. Idea from fernandofatech's CE fork.
   server.on("/js/worldmap.js", HTTP_GET, []() {
@@ -493,24 +473,8 @@ void webServerTask(void *parameter) {
   });
   server.on("/setup", HTTP_GET, []() { sendPage(getSetupPageHTML); });
   server.on("/mode-dmr", handleModeDmr);
-  server.on("/mode-dstar", handleModeDstar);
-  server.on("/mode-ysf", handleModeYsf);
-  server.on("/mode-p25", handleModeP25);
   server.on("/system-lists", handleSystemLists);
-  server.on("/mode-nxdn", handleModeNxdn);
-  server.on("/mode-ysf2dmr", HTTP_GET, []() { requestCount++; sendPage(getModeYsf2DmrPageHTML); });
-  server.on("/mode-dmr2ysf", HTTP_GET, []() { requestCount++; sendPage(getModeDmr2YsfPageHTML); });
-  server.on("/mode-nxdn2dmr", HTTP_GET, []() { requestCount++; sendPage(getModeNxdn2DmrPageHTML); });
-  server.on("/mode-dmr2nxdn", HTTP_GET, []() { requestCount++; sendPage(getModeDmr2NxdnPageHTML); });
-  server.on("/mode-ysf2nxdn", HTTP_GET, []() { requestCount++; sendPage(getModeYsf2NxdnPageHTML); });
-  server.on("/mode-nxdn2ysf", HTTP_GET, []() { requestCount++; sendPage(getModeNxdn2YsfPageHTML); });
-  server.on("/mode-ysf2p25", HTTP_GET, []() { requestCount++; sendPage(getModeYsf2P25PageHTML); });
-  server.on("/mode-p252ysf", HTTP_GET, []() { requestCount++; sendPage(getModeP252YsfPageHTML); });
-  server.on("/mode-m17", handleModeM17);
-  server.on("/mode-pocsag", handleModePocsag);
   server.on("/system-hotspot", handleSystemHotspot);
-  server.on("/service-dapnet", handleServiceDapnet);
-  server.on("/service-hampager", handleServiceHampager);
   server.on("/system-serialmonitor", handleSystemSerial);
   server.on("/system-status", handleSystemStatus);
   server.on("/system-info", handleSystemInfo);
@@ -596,8 +560,8 @@ void webServerTask(void *parameter) {
   server.on("/api/power-mode", HTTP_POST, []() {
     extern void saveSettings();
     String m = server.arg("mode");
-    int mode = m == "performance" ? 0 : m == "saver" ? 2 : m == "balanced" ? 1 : -1;
-    if (mode < 0) { server.send(400, "text/plain", "mode must be performance|balanced|saver"); return; }
+    int mode = m == "performance" ? 0 : m == "saver" ? 2 : m == "balanced" ? 1 : m == "auto" ? 3 : -1;
+    if (mode < 0) { server.send(400, "text/plain", "mode must be performance|balanced|saver|auto"); return; }
     powerMode = (uint8_t)mode;
     saveSettings();
     addLogMessage(String("[Power] Profile: ") + powerModeName(powerMode) + " (web)");
@@ -635,7 +599,7 @@ void webServerTask(void *parameter) {
   server.on("/service-watchlist", handleServiceWatchList);
   server.on("/service-nets", handleServiceNets);
   server.on("/system-bands", handleSystemBands);
-  server.on("/service-espnow", handleServiceEspnow);
+
   server.on("/service-wireguard", handleServiceWireguard);
   server.on("/system-sdcard", handleSystemSdcard);
   server.on("/system-database", handleSystemDatabase);
@@ -700,7 +664,7 @@ void webServerTask(void *parameter) {
   registerNetsRoutes();
   registerBandsRoutes();
   registerQuietRoutes();
-  registerEspnowSettingsRoutes();
+
   registerWgSettingsRoutes();
   registerNetworkSettingsRoutes();
   registerHwSettingsRoutes();
@@ -713,16 +677,7 @@ void webServerTask(void *parameter) {
   registerBootlogoMakerRoutes();    // Boot Screen Maker (System Extras; TFT version from fernandofatech's CE fork)
   registerBmApiRoutes();           // BrandMeister / TGIF Manager, static talkgroups (DMR page; from fernandofatech's CE fork)
   registerModeRoutes();            // multi-mode core + YSF (src/mmdvm/MODES.md)
-  registerM17Routes();             // M17 (from fernandofatech's CE fork)
   registerListsRoutes();           // Server Lists page (downloaded lists, refresh)
-  registerP25NxdnRoutes();         // P25 / NXDN reflectors (from fernandofatech's CE fork)
-  registerYsf2DmrRoutes();         // C4FM > DMR cross mode (from fernandofatech's CE fork)
-  registerDmr2YsfRoutes();         // DMR > YSF cross mode
-  registerNxdn2DmrRoutes();        // NXDN > DMR cross mode
-  registerDmr2NxdnRoutes();        // DMR > NXDN cross mode
-  registerYsfNxdnRoutes();         // C4FM > NXDN and NXDN > YSF cross modes
-  registerYsfP25Routes();          // C4FM > P25 and P25 > YSF cross modes
-  registerDstarRoutes();           // D-Star reflectors (from fernandofatech's CE fork)
 
   // Captive portal detection endpoints (iOS, Android, Windows, Firefox).
   // When in AP mode these redirect the device's portal-check to the main page,
@@ -750,7 +705,7 @@ void webServerTask(void *parameter) {
     // Firmware download asked for from the device menu (TFT "Firmware update"), same reason
     processDeviceFirmwareUpdate();
     // Mesh coordinator chosen in the device menu: this task keeps and saves the choice
-    processCoordinatorChoice();
+
     // Watch list: a message when somebody on it is heard
     processWatchList();
     // Net reminder: a message a few minutes before a net starts
@@ -759,25 +714,12 @@ void webServerTask(void *parameter) {
     // Downloaded lists: only when the radio is quiet and enough RAM is free (system_dirgate.h)
     dirGateTick();
     processBands();                // band conditions, every 3 hours when they are on
-    // YSF reflector list / caller names (YSF mode), same reason
-    processYsfDirectory();
-    // FCS room names (YSF mode, FCS rooms), same reason
-    processFcsDirectory();
-    // M17 reflector list (M17 mode), same reason
-    processM17Directory();
-    // P25 / NXDN reflector lists, NXDN caller names, same reason
-    processP25NxdnDirectories();
-    processDstarDirectory();       // D-Star reflector list (D-Star mode)
     // DMR master list (DMR page server dropdown), same reason
     processDmrHostDirectory();
     // BrandMeister talkgroup names (call list, DMR page), same reason
     processTgDirectory();
     // BrandMeister / TGIF Manager requests from the screen (HTTPS needs this task's stack), same reason
     processBmApi();
-    // XLX reflector list (DMR network XLX), same reason
-    processXlxDirectory();
-    // Web player's voice decoder into LittleFS, asked for by the player, same reason
-    processPlayerDecoder();
 
     // Process captive portal DNS queries while AP is active
     if (softAPActive)

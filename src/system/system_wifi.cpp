@@ -23,6 +23,9 @@
 #include <esp_wifi.h>
 #include <esp_heap_caps.h>
 #include <atomic>
+#include "src/system/bm_wifi_order.h"
+#include <Preferences.h>
+#include "src/mmdvm/mmdvm_dmr.h"
 
 DNSServer dnsServer;
 
@@ -362,12 +365,12 @@ bool tryConnectSlot(int slot)
   WiFi.disconnect();
   // Own copies: the web page may save this slot (a new String) while the driver reads it
   String ssid = wifiSlotSsid[slot], pass = wifiSlotPass[slot];
-  beginStation(ssid.c_str(), pass.c_str());
+  if (beginStation(ssid.c_str(), pass.c_str()) == WL_CONNECT_FAILED) return false;
 
   unsigned long startTime = millis();
   while (WiFi.status() != WL_CONNECTED)
   {
-    if (tryRequested())
+    if (tryRequested() || switchRequested())
       return false; // new credentials (Improv) go first
     if (setupApWaiting())
       return false; // setup AP asked for on the screen: it goes first
@@ -392,17 +395,39 @@ bool tryConnectSlot(int slot)
   return true;
 }
 
-/*
- * Try all WiFi slots in order (0=Default, 1-5). Returns true if any connected.
- */
+
+// Scan once when switching between saved networks. Try hidden SSIDs last.
+// No background roaming or flash writes on every reconnect.
+static int lastSlot = -1;
 bool tryAllSlots()
 {
-  for (int i = 0; i < WIFI_SLOT_COUNT; i++)
-  {
-    if (ethConnected || tryRequested() || wifiScanHeld() || setupApWaiting())
-      return false;
-    if (tryConnectSlot(i))
-      return true;
+  if (wifiScanHeld() || setupApWaiting() || tryRequested() || ethConnected) return false;
+  if (lastSlot < 0) {
+    Preferences p;
+    if (p.begin("bm-wifi", true)) {
+      lastSlot = p.getUChar("slot", 255);
+      p.end();
+    }
+  }
+  int used = 0;
+  bool visible[WIFI_SLOT_COUNT] = {};
+  for (const auto &ssid : wifiSlotSsid) if (wifiSlotUsed(ssid)) ++used;
+  if (used > 1 && !dmrTxActive && !dmrRfRxActive && WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
+    int n = WiFi.scanNetworks(false, false, false, 120);
+    if (n >= 0 && !wifiScanHeld()) {
+      for (int j = 0; j < n; ++j)
+        for (int i = 0; i < WIFI_SLOT_COUNT; ++i)
+          if (WiFi.SSID(j) == wifiSlotSsid[i]) visible[i] = true;
+      WiFi.scanDelete();
+    }
+  }
+  int order[WIFI_SLOT_COUNT];
+  bool configured[WIFI_SLOT_COUNT];
+  for (int i = 0; i < WIFI_SLOT_COUNT; ++i) configured[i] = wifiSlotUsed(wifiSlotSsid[i]);
+  size_t count = bmWifiOrder(configured, visible, lastSlot, order);
+  for (size_t i = 0; i < count; ++i) {
+    if (ethConnected || tryRequested() || switchRequested() || wifiScanHeld() || setupApWaiting()) return false;
+    if (tryConnectSlot(order[i])) return true;
   }
   return false;
 }
@@ -412,6 +437,19 @@ bool tryAllSlots()
  */
 void onWiFiConnected()
 {
+  String connectedSsid = WiFi.SSID();
+  for (int i = 0; i < WIFI_SLOT_COUNT; ++i) {
+    if (wifiSlotSsid[i] != connectedSsid || connectedSsid.isEmpty()) continue;
+    if (lastSlot != i) {
+      Preferences p;
+      if (p.begin("bm-wifi", false)) {
+        p.putUChar("slot", i);
+        p.end();
+      }
+      lastSlot = i;
+    }
+    break;
+  }
   String ip = WiFi.localIP().toString();
   addLogMessage("[WiFi Task] Connected! IP " + ip);
   // TEST (NXDN > DMR / mesh): internal RAM left once Wi-Fi is up

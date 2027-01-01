@@ -1984,11 +1984,7 @@ static void menuAddTg() {
   bool dmr = mmdvmActiveMode == MMDVM_MODE_DMR && modeDmrEnabled;
   heardTgUpdate();
   if (dmr && heardTg) menuAdd(MI_LINK_HEARD);
-  if (ysfNetworkActive()) menuAdd(MI_YSF);
-  if (mmdvmActiveMode == MMDVM_MODE_DSTAR) menuAdd(MI_DSTAR);
-  if (mmdvmActiveMode == MMDVM_MODE_M17) menuAdd(MI_M17);
   if (tgrLinkActive()) menuAdd(MI_TGREFL);
-  if (x2dActive()) menuAdd(MI_X2D);
   if (staticActive()) menuAdd(MI_STATIC);
   if (dmr) menuAdd(MI_UNLINK);
 }
@@ -2194,7 +2190,7 @@ static String menuWhat(int i) {
     case MI_WIFI:       return "Switch to another network or add one";
     case MI_PHONE:      return "Do the settings on your phone";
     case MI_QR:         return "Scan the code to open the web page";
-    case MI_SERVICES:   return "DAPNET, Telegram, MQTT, WireGuard: on / off";
+    case MI_SERVICES:   return "Telegram, MQTT, WireGuard: on / off";
     case MG_SETTINGS:   return "Screen, menu, time zone, power, battery";
     case MI_BRIGHT:     return "Push to change: full, mid, dim";
     case MI_SCREEN_OFF: return "Dark until you turn or push the knob";
@@ -2971,18 +2967,13 @@ static const uint8_t MODE_PAGES = 0xFD;                  // POCSAG on / off: run
 static uint8_t modeChoices[MMDVM_MODE_COUNT + 3];
 static int modeChoiceCount = 0;
 
-// Shown in this fixed order, implemented or not - "coming soon" modes stay visible (greyed, not
-// selectable) so people know more is on the way, instead of just disappearing from the list.
-static const uint8_t MODE_ORDER[] = {MMDVM_MODE_DMR, MMDVM_MODE_YSF, MMDVM_MODE_DSTAR, MMDVM_MODE_P25, MMDVM_MODE_NXDN, MMDVM_MODE_M17,
-                                     MMDVM_MODE_YSF2DMR, MMDVM_MODE_DMR2YSF, MMDVM_MODE_NXDN2DMR,
-                                     MMDVM_MODE_DMR2NXDN, MMDVM_MODE_YSF2NXDN, MMDVM_MODE_NXDN2YSF,
-                                     MMDVM_MODE_YSF2P25, MMDVM_MODE_P252YSF};
+
+static const uint8_t MODE_ORDER[] = {MMDVM_MODE_DMR};
 
 static void modeBuild() {
   modeChoiceCount = 0;
   for (uint8_t m : MODE_ORDER) modeChoices[modeChoiceCount++] = m;
   modeChoices[modeChoiceCount++] = MMDVM_MODE_NONE;
-  modeChoices[modeChoiceCount++] = MODE_PAGES;
   modeChoices[modeChoiceCount++] = MODE_BACK;
 }
 
@@ -4840,11 +4831,11 @@ extern String dapnetServer, dapnetAuthKey, dapnetNodeCs, mqttBroker, mqttStatusT
 extern String wgLocalIp, wgPrivateKey, wgPublicKey, wgEndpoint, wgAllowedIps;
 extern uint16_t mqttPort, wgEndpointPort, mqttSendHardwareInfo;
 
-enum : uint8_t { SV_DAPNET, SV_TELEGRAM, SV_MQTT, SV_WG, SV_MESH, SV_BACK, SV_COUNT };
+enum : uint8_t { SV_TELEGRAM, SV_MQTT, SV_WG, SV_BACK, SV_COUNT, SV_DAPNET, SV_MESH };
 enum : uint8_t { SI_SWITCH, SI_TEST, SI_PAGES, SI_112, SI_MESHDMR, SI_MESHPOCSAG, SI_INFO, SI_BACK, SI_COUNT };
 enum : uint8_t { SVV_TOP, SVV_SERVICE, SVV_INFO };
-static const char *const SV_NAME[SV_COUNT] = {"DAPNET", "Telegram", "MQTT", "WireGuard", "UniversalMesh", "Back"};
-static uint8_t svView = SVV_TOP, svService = SV_DAPNET;
+static const char *const SV_NAME[SV_COUNT] = {"Telegram", "MQTT", "WireGuard", "Back"};
+static uint8_t svView = SVV_TOP, svService = SV_TELEGRAM;
 static int svSel = 0, svTop = 0;
 static uint8_t svItems[SI_COUNT];                // of the service on the screen
 static int svCount = 0;
@@ -4904,7 +4895,7 @@ static String svState(int s) {                   // in one line, "" = nothing mo
   return "";
 }
 static WheelIcon svIcon(int s) {                 // green = works, orange = on but no connection, grey = off
-  static const uint16_t ICON[SV_COUNT] = {WHEEL_PAGER, 250, 270, 252, WHEEL_MESH, 80};   // share, arrows, shield
+  static const uint16_t ICON[SV_COUNT] = {250, 270, 252, 80};   // share, arrows, shield
   return {ICON[s], s == SV_BACK ? WC_BACK : !svOn(s) ? WC_OFF : svUp(s) ? WC_TG : WC_RADIO, 0, nullptr};
 }
 
@@ -4914,9 +4905,6 @@ static void svBuild() {                          // the items of the service on 
   svItems[svCount++] = SI_SWITCH;
   bool on = svOn(svService);
   if (svService == SV_TELEGRAM && on) svItems[svCount++] = SI_TEST;
-  if (svService == SV_TELEGRAM) svItems[svCount++] = SI_PAGES;
-  if (svService == SV_TELEGRAM || svService == SV_MQTT) svItems[svCount++] = SI_112;
-  if (svService == SV_MESH) { svItems[svCount++] = SI_MESHDMR; svItems[svCount++] = SI_MESHPOCSAG; }
   if (svService != SV_MESH) svItems[svCount++] = SI_INFO;    // the mesh has its own page: UniversalMesh > Mesh info
   svItems[svCount++] = SI_BACK;
   svSel = 0;
@@ -5039,7 +5027,7 @@ static void drawServicesInfo() {
 
 static void drawServicesPage() {
   g->fillScreen(C_BG);
-  static const char *const TITLE[] = {"DAPNET", "TELEGRAM", "MQTT", "WIREGUARD", "MESH"};
+  static const char *const TITLE[] = {"TELEGRAM", "MQTT", "WIREGUARD"};
   drawHeader(svView == SVV_TOP ? "SERVICES" : TITLE[svService]);
   if (svView == SVV_INFO) { drawServicesInfo(); flush(); return; }
   const bool top = svView == SVV_TOP;
@@ -5703,14 +5691,13 @@ static bool pagerInput(uint8_t ev) {
 // On / off. DAPNET, Telegram, MQTT and WireGuard at once; UniversalMesh with a restart (push twice)
 static void svToggle() {
   const int s = svService;
+  if (s >= SV_BACK) return;
   const bool on = !svOn(s);
   if (on && !svSetUp(s)) { svSay("Set it up on the web page first"); return; }
-  if (s == SV_MESH && svMeshNeeded()) { svSay("DMR or DAPNET needs it: see the web page"); return; }
   if (svRestarts(s) && !svArmed()) { svArmedMs = millis(); return; }
   svArmedMs = 0;
   bool ok = true;
   switch (s) {
-    case SV_DAPNET:   dapnetEnabled = on; break;
     case SV_TELEGRAM:
       telegramEnabled = on;
       telegramTestState = TG_TEST_NONE;
@@ -5718,12 +5705,10 @@ static void svToggle() {
       break;
     case SV_MQTT:     mqttEnabled = on; break;
     case SV_WG:       wgEnabled = on; break;
-    case SV_MESH:     espnowSenderEnabled = on; break;
   }
   if (!ok) { svSay("Not enough memory, restart the hotspot"); return; }
   saveSettings();
   addLogMessage(String("[TFT Task] ") + SV_NAME[s] + (on ? " on" : " off") + " (menu)");
-  if (s == SV_DAPNET) pocsagDapnetApply();
   if (s == SV_MQTT) mqttApply();
   if (s == SV_WG) wireguardApply();
   if (svRestarts(s)) {
@@ -6055,12 +6040,6 @@ static bool modeInput(uint8_t ev) {
     wheelTurn(dir);
   } else if (ev == EV_PUSH && modeSel < modeChoiceCount && modeChoices[modeSel] == MODE_BACK) {
     return true;
-  } else if (ev == EV_PUSH && modeSel < modeChoiceCount && modeChoices[modeSel] == MODE_PAGES) {   // stays on the screen
-    extern void saveSettings();
-    modePocsagEnabled = !modePocsagEnabled;
-    saveSettings();
-    addLogMessage(String("[TFT Task] POCSAG ") + (modePocsagEnabled ? "on" : "off") + " (menu)");
-    pocsagDapnetApply();                                // starts the tasks, DAPNET logs in or out; no restart
   } else if (ev == EV_PUSH && modeSel < modeChoiceCount && modeSelectable(modeSel) &&
              modeChoices[modeSel] != mmdvmActiveMode) {
     mmdvmRequestMode(modeChoices[modeSel], "knob menu");   // stays on the screen: it shows the switch
@@ -7173,7 +7152,7 @@ static void tftTask(void *) {
                 break;
               case MI_POWER: {                            // cycles in place, stays in the menu
                 extern void saveSettings();
-                powerMode = (powerMode + 1) % 3;
+                powerMode = (powerMode + 1) % 4;
                 saveSettings();
                 addLogMessage(String("[TFT Task] Power profile: ") + powerModeName(powerMode));
                 break;
@@ -7609,6 +7588,7 @@ static void tftTask(void *) {
         wakeScreen();
     }
     batteryReport();
+    powerUsb(onUsb);
     if (backlightUsb != (int8_t)onUsb && !screenAsleep && !screenOffByMenu && brightnessStep == 0)
       applyBacklight();                              // battery saver: USB plugged in or out
     screenTimeoutCheck();
@@ -7616,7 +7596,7 @@ static void tftTask(void *) {
     if (snapshotRequested && !activityShown) lastDraw = 0;   // web wants a frame: draw now
     // idle page: once per second, faster while DMRD packets flow (so the data arrows light up)
     unsigned long pageInterval = (dataFlowing(dmrLastNetTxMs) || dataFlowing(dmrLastNetRxMs)) ? 150 : 1000;
-    if (!activityShown && millis() - lastDraw > pageInterval) {
+    if (!activityShown && (snapshotRequested || (!screenAsleep && !screenOffByMenu && millis() - lastDraw > pageInterval))) {
       drawPage();
       lastDraw = millis();
     }

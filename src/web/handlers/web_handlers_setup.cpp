@@ -12,6 +12,7 @@
  * web_handlers_setup.cpp - Setup wizard routes (see web_handlers_setup.h)
  */
 
+#include "src/mmdvm/bm_policy.h"
 #include "src/web/handlers/web_handlers_setup.h"
 #include "src/web/handlers/web_handlers_wifi.h"   // sendWifiScanJson()
 #include "src/system/system_dmrhostdir.h"   // dmrServerFind()
@@ -99,7 +100,7 @@ static void handleSetupSave() {
   else if (id < 1 || id > 9999999)               err = "DMR ID must be 1-7 digits.";
   else if (server.arg("ssid").isEmpty() || ssid < 0 || ssid > 99) err = "ESSID must be 0-99.";
   else if (mode == MMDVM_MODE_NONE || !mmdvmModeImplemented(mode)) err = "Pick your radio and where you want to talk.";
-  else if (dmrNet && srv.isEmpty())              err = "Choose a BrandMeister server.";
+  else if (!bmHostAllowed(srv.c_str()))              err = "Choose a BrandMeister server.";
   else if (dmrNet && pass.isEmpty())             err = "Enter your BrandMeister hotspot password.";
   else if (freq < 100000000UL || freq > 1000000000UL) err = "Frequency out of range.";
   else if (cc < 1 || cc > 15)                    err = "Colour code must be 1-15.";
